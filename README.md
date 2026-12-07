@@ -27,6 +27,8 @@ npm run build
 
 打开 [http://127.0.0.1:8011](http://127.0.0.1:8011)。默认只加载 1.5.78.11833，另一个版本在切换后才会下载。
 
+游戏默认以 1280 × 720 渲染，可在右侧 Resolution 切换到 1080p、1440p 或 4K。切换即时生效，保留当前游戏进度；切换游戏版本时沿用当前清晰度，重新打开页面恢复 720p。各档共用原有贴图和游戏包，无需重复下载；更高分辨率会增加显卡负担。
+
 游戏大文件按带版本的地址保存在浏览器 Cache Storage 中，再次进入、刷新或关闭浏览器后重开都可复用。服务端同时发送 `Cache-Control: public, max-age=31536000, immutable`。缓存程序更新时沿用当前缓存，不要求用户重新下载游戏包。发布新的游戏包时必须使用新的构建目录，不能覆盖同一地址的内容。用户清除站点数据或浏览器回收存储后，需要重新下载。
 
 首次启动只下载当前游戏版本。回放人物清单在选择回放后读取，贴图按所选回放实际使用的动画加载，同一张贴图只请求一次。首页与游戏子页面共用一次版本清单请求，缓存注册和清单请求并行执行。
@@ -37,6 +39,7 @@ npm run build
 node tools/verify_browser_cache.cjs http://127.0.0.1:8011/ 1.5.78.11833
 node tools/verify_browser_cache.cjs http://127.0.0.1:8011/ 1.5.12620 output/playwright/cache-12620
 node tools/verify_replay_assets.cjs http://127.0.0.1:8011/
+node tools/verify_render_resolution.cjs http://127.0.0.1:8011/
 ```
 
 开发时使用：
@@ -240,3 +243,27 @@ tools/                   浏览器和运行包检查脚本
 `CineReplay` 已拆成独立仓库 `Shichien/CineReplay`，本地位于 `F:/Project/CineReplay`。
 
 排行榜会检查固定 30 FPS 的时长、场景入口和出口及明显不合理的位移；使用调试辅助的网页录像只能导出。社区上传依然不能替代正式防作弊验证。完整参数依据见 `docs/replay-validation.md`。
+
+## 浏览器插件提醒
+
+练习页会检查当前页面和游戏子页面中的插件活动信号：Vimium 的可见操作界面或链接提示、Surfingkeys 的可见操作界面，以及 Dark Reader 正在应用的改色样式。命中后显示可关闭的提醒，每次页面加载最多显示一次；关闭后将焦点还给游戏。刷新或重新进入页面后会重新检测。
+
+网页无法读取浏览器的插件列表或 Vimium 的启用状态，所以没有暴露活动信号的快捷键插件可能漏检。隐藏的插件界面、空样式和已停用的样式不会触发提醒。
+
+运行浏览器验证：
+
+```powershell
+node tools/verify_extension_notice.cjs
+```
+
+## 练习快捷键改键
+
+新游戏包在游戏内的选项、键盘菜单中加入六项调试操作、九个存档槽、记录位置、返回记录位置和暂停，共 18 项。列表可以滚动，键盘选择会自动滚动到当前项。改键后右侧提示同步更新，重置为默认值会一起恢复练习快捷键，键位保存在当前浏览器中。
+
+共用的游戏源码位于 `tools/practice-keybindings/`。运行 `tools/install_practice_keybindings.ps1` 安装到两个本地 Unity 工程，再分别运行 `tools/build_practice_keybindings.ps1 -Version 版本号` 生成新包。发布时使用新的资源目录。
+
+验证候选包：
+
+```powershell
+node tools/verify_practice_keybindings.cjs http://127.0.0.1:8032 1.5.78.11833 ../output/original-practice-1.5.78.11833-keybindings-20261207-v3
+```

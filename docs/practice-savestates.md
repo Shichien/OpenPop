@@ -20,4 +20,4 @@
 
 80 项网页测试通过，包含账号与版本隔离、游客本地保存、请求顺序、失败后待同步数据恢复、身份变化与请求校验。独立测试数据库的真实 HTTP 接口完成账号写入、读取及另一账号和游客隔离验证。测试账号仅存在于 output/savestate-api-test.sqlite3。生产构建在 output/savestate-site-check 完成，避免覆盖正在运行的 .next 目录。
 
-尚未更新正式数据库和线上游戏清单。发布时必须同时包含数据库表、网页脚本和新的两版游戏包。
+2026-12-08 已发布：正式 Turso 数据库已具备 practice_profiles 表，线上网页与两个 keybindings-20261207-v3 游戏包同时启用。正式站点为 https://play.oinkie.top，部署编号 dpl_bmV7wt641CkcqijzuZRApnSQSPe3；健康检查、游客存档读取、两版游戏启动与清晰度切换均通过。

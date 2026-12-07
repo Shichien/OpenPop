@@ -64,3 +64,11 @@ Original prompt: 修复练习站的空 JSON 报错、ESC 菜单卡死和误入�
 
 - 2026-12-07：修复排行榜切房请求竞态、上传凭据过期的空白响应、明显无效录像的成绩提交。房间门坐标来自两个正式场景，30 FPS 来自正式录像发布器，最大水平速度来自 Knight_0.prefab。调试辅助录像保留导出，网页禁止提交榜单。保留社区成绩未经过防作弊认证的说明。
 - 2026-12-07：将全部活动游戏资源迁入 R2，仓库仅保留清单。移出旧运行包、Unity 模板文件与失效回滚脚本；浏览器会话、验收输出和部署凭据移到项目外。剪辑源码已独立到 F:/Project/CineReplay 和 Shichien/CineReplay 私有仓库。
+
+- 2026-12-07：缓存优化已发布到 Vercel 正式站点 https://play.oinkie.top，部署 dpl_38frBz9RjjvsLUfRYzenCQqAAKu1。64 项测试、类型检查和生产构建通过。公网两版实际进入长椅出生点，禁用普通 HTTP 缓存后刷新、关闭浏览器再重开，三个游戏大文件均由 Service Worker 缓存提供，网络下载为 0；首次启动回放贴图请求为 0，版本清单请求为 1。回放按需加载浏览器验证通过，三个发布脚本与本地逐字一致。健康检查与三家登录配置正常。报告位于 F:/Project/_local/OpenPop/20261207/verification/cache-deployment.json。
+
+- 2026-12-07：新增侧栏 720p、1080p、1440p、4K 清晰度切换，默认 720p。保留现有完整尺寸贴图，使用独立于页面尺寸的实际渲染分辨率；切换无需重启游戏或下载资源，换版本保留当次选择，刷新恢复默认。类型检查、80 项测试和独立目录生产构建通过。两版真实游戏在像素比例 2 的浏览器中验证四档绘图缓冲区尺寸、原场景与画布保留、额外下载为零、窗口变化和刷新行为通过；报告 output/playwright/render-resolution/report.json。尚未发布。
+
+- 2026-12-07：按 Shichien/MiniSavestates 接入完整 PlayerData/SceneData 槽位快照与原版中转房间恢复，取消残留施法、超级冲刺和骨钉技状态；恢复护符后再写回血量/灵魂并刷新界面。新增按账号、游戏版本隔离的 practice_profiles 表和 API，游客使用本地浏览器保存，登录/退出切换对应存档，账号写入有顺序与待同步记录。两版共用 keybindings-20261207-v1 构建中间产物实测通过：3 血/66 灵魂恢复、快捷施法到 33、施法中读档、跨房间、飞行中读档、刷新后重新加载与图标核验。80 项网页测试、类型检查、独立目录生产构建及真实账号 API 隔离验证通过。报告 output/playwright/savestate-verification.json。正式数据库与游戏清单尚未切换，发布需同时包含新表、网页和两版新游戏包。
+
+- 2026-12-08：统一发布当前网站修改到 https://play.oinkie.top，Vercel 部署 dpl_bmV7wt641CkcqijzuZRApnSQSPe3，状态 READY。包含回放 JSON 导出、账号与游客完整存档、18 项原生快捷键、计时器及侧栏布局、插件提醒和四档清晰度。两版使用 R2 的 keybindings-20261207-v3，八个主要资源响应 200；生产数据库创建 practice_profiles 表并核对原用户数量不变。81 项测试和类型检查通过，Vercel 生产构建成功。线上两版真实游戏在像素比例 2 下验证 720p/1080p/1440p/4K 绘图缓冲区、场景保留、切档额外资源下载为零、窗口缩放、换版本与刷新默认值，JS 异常为零；八个线上脚本/样式与本地逐字一致。报告 output/playwright/release-20261208/http-checks.json 与 output/playwright/release-20261208-resolution/report.json。
