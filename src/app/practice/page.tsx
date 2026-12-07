@@ -1,73 +1,140 @@
-import { ChevronLeft, Play, RotateCcw, SkipForward } from "lucide-react";
+import { ChevronLeft, Play, RotateCcw, SkipForward, X } from "lucide-react";
 import Script from "next/script";
 
+import { LOGIN_PROVIDERS, ProviderIcon, type LoginProvider } from "@/components/provider-icon";
 import SocialReplayPanel from "@/components/social-replay-panel";
 
 export const dynamic = "force-dynamic";
 
 const versions = ["1.5.78.11833", "1.5.12620"] as const;
+const loginProviders: LoginProvider[] = ["github", "discord", "x"];
+// LiveSplit-style segments: name and icon (see public/static/icons/livesplit/SOURCE.md).
+const timerSegments = [
+  ["Normal Cycle", "cyclone-slash"],
+  ["TAS R2", "monarch-wings"],
+  ["Tss", "great-slash"],
+  ["WR Cycle", "crystal-heart"],
+] as const;
 const debugActions = [
-  ["ToggleNoclip", "飞行", "Noclip"],
-  ["ToggleInfiniteHealth", "无限血量", "Infinite health"],
-  ["ToggleInfiniteSoul", "无限灵魂", "Infinite soul"],
-  ["SetHazardRespawn", "设置保存点", "Set hazard save"],
+  ["ToggleNoclip", "Noclip", "F1"],
+  ["ToggleInfiniteHealth", "Infinite health", "F2"],
+  ["ToggleInfiniteSoul", "Infinite soul", "F3"],
+  ["SetHazardRespawn", "Set hazard save", "F4"],
+  ["ResetPracticeTimer", "Reset timer", "F5"],
+  ["HazardRespawn", "Return to hazard save", "F6"],
 ] as const;
 
 export default function PracticePage() {
   return (
     <>
-      <link rel="stylesheet" href="/static/unity-practice.css" />
+      <link rel="stylesheet" href="/static/unity-practice.css?v=respawn-20261207" />
       <link rel="stylesheet" href="/static/social/social.css" />
       <main className="practice-stage">
-        <section id="game-host" className="game-host" aria-label="苦痛之路练习场景">
+        <section id="game-host" className="game-host" aria-label="Path of Pain practice scene">
           <canvas id="replay-ghost-canvas" className="replay-ghost-canvas" aria-hidden="true" />
-          <section id="live-timer" className="live-timer" aria-label="苦痛之路计时器" hidden>
+          <section id="live-timer" className="live-timer" aria-label="Path of Pain timer" hidden>
+            <header className="live-timer-header">
+              <h1>Hollow Knight<span>Path of Pain</span></h1>
+              <span id="timer-attempts">0</span>
+            </header>
             <ol id="timer-splits" className="timer-splits">
-              {["R1", "R2", "R3", "R4"].map((label, index) => (
-                <li data-segment-index={index} key={label}><span>{label}</span><time>—</time></li>
+              {timerSegments.map(([label, icon], index) => (
+                <li data-segment-index={index} key={label}>
+                  <span><img className="split-icon" src={`/static/icons/livesplit/${icon}.png`} alt="" width={18} height={18} />{label}</span>
+                  <time>—</time>
+                </li>
               ))}
             </ol>
-            <div className="live-timer-clock"><output id="timer-clock" aria-live="off">0.00</output></div>
-            <div className="live-timer-real"><output id="timer-real-clock">Real Time 0.00</output></div>
+            <div className="live-timer-clocks">
+              <div className="live-timer-clock"><output id="timer-clock" aria-label="Game time" aria-live="off">0.00</output></div>
+              <div className="live-timer-real"><output id="timer-real-clock" aria-label="Real time">0.00</output></div>
+            </div>
             <footer className="live-timer-footer">
+              <dl className="timer-details">
+                <div><dt>Sum of Best Segments</dt><dd id="timer-sum-best">—</dd></div>
+                <div><dt>Total Playtime</dt><dd id="timer-total-playtime">0:00:00</dd></div>
+                <div><dt>Success Chance</dt><dd id="timer-success-chance">0.00%</dd></div>
+              </dl>
               <div className="timer-actions">
-                <button id="timer-toggle" type="button" title="开始或暂停计时" aria-label="开始或暂停计时"><Play size={12} /></button>
-                <button id="timer-split" type="button" title="手动分段" aria-label="手动分段"><SkipForward size={12} /></button>
-                <button id="timer-reset" type="button" title="重置计时" aria-label="重置计时"><RotateCcw size={12} /></button>
+                <button id="timer-toggle" type="button" title="Start or pause the timer" aria-label="Start or pause the timer"><Play size={12} /></button>
+                <button id="timer-split" type="button" title="Split manually" aria-label="Split manually"><SkipForward size={12} /></button>
+                <button id="timer-reset" type="button" title="Reset the timer" aria-label="Reset the timer"><RotateCcw size={12} /></button>
               </div>
             </footer>
+
+            {/* Extra last row, shown when a room is finished. Sign-in and the name unfold beneath it. */}
+            <section id="replay-export-prompt" className="timer-replay" aria-labelledby="replay-export-title" hidden>
+              <div className="timer-replay-row">
+                <strong id="replay-export-title" aria-live="polite">JSON recorded</strong>
+                <div className="timer-replay-buttons" data-replay-step="choose">
+                  <button type="button" className="timer-replay-primary" data-replay-action="download" title="Save replay file">Export</button>
+                  <button type="button" className="timer-replay-primary" data-replay-action="save" title="Save this run to the leaderboard">Save</button>
+                  <button type="button" className="timer-replay-icon" data-replay-action="dismiss" title="Don't save" aria-label="Don't save"><X size={11} aria-hidden="true" /></button>
+                </div>
+                <div className="timer-replay-buttons" data-replay-step="login" hidden>
+                  {loginProviders.map((provider) => (
+                    <button type="button" className="timer-replay-icon" data-replay-action="login" data-provider={provider} data-provider-name={LOGIN_PROVIDERS[provider].name} aria-label={`Sign in with ${LOGIN_PROVIDERS[provider].name}`} key={provider}>
+                      <ProviderIcon provider={provider} />
+                    </button>
+                  ))}
+                  <button type="button" className="timer-replay-icon" data-replay-action="back" title="Back" aria-label="Back"><X size={11} aria-hidden="true" /></button>
+                </div>
+                <div className="timer-replay-buttons" data-replay-step="name" hidden>
+                  <button type="submit" form="replay-save-form" className="timer-replay-primary">Save</button>
+                  <button type="button" className="timer-replay-icon" data-replay-action="back" title="Back" aria-label="Back"><X size={11} aria-hidden="true" /></button>
+                </div>
+                <div className="timer-replay-buttons" data-replay-step="done" hidden>
+                  <button type="button" className="timer-replay-icon" data-replay-action="close" title="Close" aria-label="Close"><X size={11} aria-hidden="true" /></button>
+                </div>
+              </div>
+
+              <p id="replay-login-hint" className="timer-replay-text" data-replay-step="login" hidden>Sign in to save</p>
+
+              <form id="replay-save-form" data-replay-step="name" hidden>
+                <label className="timer-replay-text" htmlFor="replay-player-name">Leaderboard name</label>
+                <input id="replay-player-name" name="player_name" type="text" maxLength={24} required autoComplete="nickname" spellCheck={false} />
+              </form>
+
+              <p className="timer-replay-text timer-replay-done" data-replay-step="done" role="status" hidden>
+                Saved as <strong id="replay-save-name" />
+              </p>
+
+              <button id="replay-export-download" type="button" className="timer-replay-link timer-replay-export" data-replay-action="download" hidden>Export file instead</button>
+              <p id="replay-export-error" role="alert" hidden />
+            </section>
           </section>
 
           <div id="loading-screen" className="loading-screen" role="status" aria-live="polite">
             <div className="seal" aria-hidden="true" />
-            <p id="loading-title" data-i18n="checkingBuild">正在检查官方运行包</p>
+            <p id="loading-title">Checking official game build</p>
             <div className="progress-track" aria-hidden="true"><span id="progress-fill" /></div>
             <p id="loading-detail" className="loading-detail" />
           </div>
           <div id="error-screen" className="error-screen" role="alert" hidden>
-            <p data-i18n="launchFailed">启动失败</p>
+            <p>Launch failed</p>
             <strong id="error-message" />
           </div>
         </section>
 
-        <aside id="debug-panel" className="debug-panel" aria-label="调试面板">
-          <button id="panel-toggle" className="panel-toggle" type="button" aria-expanded="true" title="收起调试面板">
+        <aside id="debug-panel" className="debug-panel" aria-label="Debug panel">
+          <button id="panel-toggle" className="panel-toggle" type="button" aria-expanded="true" title="Collapse debug panel">
             <ChevronLeft size={17} aria-hidden="true" />
           </button>
+          <div className="panel-scenery" aria-hidden="true">
+            <img className="scenery-saw saw-a" src="/static/saw-blade.png" alt="" />
+            <img className="scenery-saw saw-b" src="/static/saw-blade.png" alt="" />
+            <img className="scenery-thorn thorn-a" src="/static/thorn-mid-back-02.png" alt="" />
+            <img className="scenery-thorn thorn-b" src="/static/thorn-mid-back-02.png" alt="" />
+            <img className="scenery-thorn thorn-c" src="/static/thorn-mid-back-02.png" alt="" />
+            <img className="scenery-thorn thorn-d" src="/static/thorn-mid-back-02.png" alt="" />
+          </div>
           <div className="debug-content">
             <header className="practice-header">
-              <img className="panel-knight" src="/static/knight-ui.png" alt="" />
-              <h1 data-i18n="title">苦痛之路</h1>
-              <label className="locale-picker">
-                <span className="sr-only" data-i18n="language">语言</span>
-                <select id="locale-select" defaultValue="zh-CN" aria-label="语言">
-                  <option value="zh-CN">中文</option>
-                  <option value="en">English</option>
-                </select>
-              </label>
+              <img className="panel-knight" src="/static/hk-kingsbrand.png" alt="" />
             </header>
 
-            <fieldset className="version-picker" aria-label="游戏版本">
+            <h2 className="panel-label">Version</h2>
+            <fieldset className="version-picker" aria-label="Game version">
               {versions.map((version) => (
                 <label className="version-option" key={version}>
                   <input type="radio" name="game-version" value={version} />
@@ -76,13 +143,28 @@ export default function PracticePage() {
               ))}
             </fieldset>
 
-            <fieldset className="debug-actions" aria-label="调试功能">
-              {debugActions.map(([method, zh, en]) => (
-                <button type="button" data-debug-method={method} data-label-zh={zh} data-label-en={en} aria-pressed={method.startsWith("Toggle") ? "false" : undefined} key={method}>{zh}</button>
+            <h2 className="panel-label">Debug</h2>
+            <fieldset className="debug-actions" aria-label="Debug actions">
+              {debugActions.map(([method, label, key]) => (
+                <button type="button" data-debug-method={method} aria-pressed={method.startsWith("Toggle") ? "false" : undefined} key={method}><span className="debug-label">{label}</span><kbd data-noclip-hotkey={method === "ToggleNoclip" ? "true" : undefined} hidden={method === "ToggleNoclip"}>{key}</kbd></button>
               ))}
             </fieldset>
 
-            <div id="social-replay-root" aria-label="Replay 社区"><SocialReplayPanel /></div>
+            <h2 className="panel-label marker-heading">Markers <kbd>1–9</kbd></h2>
+            <div id="marker-slots" className="marker-slots" aria-label="Return point slots">
+              {Array.from({ length: 9 }, (_, index) => (
+                <button key={index} type="button" data-marker-slot={index + 1} aria-pressed={index === 0} disabled>
+                  <kbd>{index + 1}</kbd><span className="marker-location">Empty</span>
+                </button>
+              ))}
+            </div>
+            <div className="marker-actions">
+              <button type="button" data-debug-method="CreateSelectedPracticeReturnPoint" data-marker-control disabled>Mark <kbd>+ / F7</kbd></button>
+              <button type="button" data-debug-method="ReturnToSelectedPracticeReturnPoint" data-marker-control disabled>Return <kbd>{String.fromCharCode(96)}</kbd></button>
+            </div>
+            <div className="pause-hotkey">Pause <kbd>Esc</kbd></div>
+
+            <div id="social-replay-root" aria-label="Replay community"><SocialReplayPanel /></div>
             <div hidden aria-hidden="true">
               <input id="replay-ghost-toggle" type="checkbox" />
               <select id="replay-ghost-run" defaultValue="" />
@@ -90,22 +172,9 @@ export default function PracticePage() {
               <p id="replay-ghost-status" />
             </div>
           </div>
-          <section id="replay-export-prompt" className="replay-export-prompt" role="dialog" aria-labelledby="replay-export-title" hidden>
-            <div className="replay-export-summary" aria-live="polite">
-              <strong id="replay-export-title" data-i18n="replayRecorded">Replay 已记录</strong>
-              <span id="replay-export-room" />
-              <span id="replay-export-time" />
-              <span id="replay-export-frames" />
-            </div>
-            <div className="replay-export-actions">
-              <button id="replay-export-download" type="button" data-i18n="exportReplay">导出 Replay</button>
-              <button id="replay-export-dismiss" type="button" data-i18n="dismissReplay">暂不导出</button>
-            </div>
-            <p id="replay-export-error" role="alert" hidden />
-          </section>
         </aside>
       </main>
-      <Script src="/static/unity-practice.js?v=16x9" strategy="afterInteractive" />
+      <Script type="module" src="/static/unity-practice.js?v=replay-validation-20261207" strategy="afterInteractive" />
     </>
   );
 }

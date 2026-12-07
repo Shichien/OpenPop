@@ -1,8 +1,9 @@
+import { gunzipSync } from "node:zlib";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 
 import { PRACTICE_ROUTES } from "@/lib/constants";
-import { buildActionSequence, classifyAction, encodeCollection, type RecordedRoom } from "@/lib/replay";
+import { buildActionSequence, classifyAction, encodeCollection, ReplayParseError, type RecordedRoom } from "@/lib/replay";
 import { errorJson, noStoreJson } from "@/lib/responses";
 
 export const runtime = "nodejs";
@@ -23,26 +24,37 @@ const exportSchema = z.object({
   sceneName: z.string(),
   entryFromScene: z.string(),
   exitToScene: z.string(),
-  totalTime: z.number().finite(),
+  totalTime: z.number().finite().positive().max(3_600),
   frames: z.array(frameSchema).min(2).max(100_000),
 });
 
 export async function POST(request: NextRequest) {
-  const parsed = exportSchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return errorJson("Replay 录制格式或帧数据无效", 400);
+  let input: unknown;
+  try {
+    input = request.headers.get("content-encoding") === "gzip"
+      ? JSON.parse(gunzipSync(Buffer.from(await request.arrayBuffer()), { maxOutputLength: 32 * 1024 * 1024 }).toString("utf8"))
+      : await request.json();
+  } catch {
+    return errorJson("Invalid replay recording format or frame data", 400);
+  }
+  const parsed = exportSchema.safeParse(input);
+  if (!parsed.success) return errorJson("Invalid replay recording format or frame data", 400);
   const payload = parsed.data;
   const route = PRACTICE_ROUTES[payload.sceneName];
   if (!route || route[0] !== payload.entryFromScene || route[1] !== payload.exitToScene) {
-    return errorJson("Replay 房间路线无效", 400);
+    return errorJson("Invalid replay room route", 400);
   }
 
   let previousElapsed = -1;
   for (const frame of payload.frames) {
-    if (frame.elapsed <= previousElapsed) return errorJson("Replay 帧时间无效", 400);
+    if (frame.elapsed <= previousElapsed) return errorJson("Invalid replay frame times", 400);
     previousElapsed = frame.elapsed;
   }
+  if (payload.frames.at(-1)!.elapsed > payload.totalTime + 0.000001) {
+    return errorJson("Replay frames extend beyond the official room time", 400);
+  }
   const clipCount = new Set(payload.frames.filter((frame) => frame.animClip).map((frame) => frame.animClip)).size;
-  if (payload.frames[0].elapsed < 0 || clipCount > 255) return errorJson("Replay 时间或动画数据无效", 400);
+  if (payload.frames[0].elapsed < 0 || clipCount > 255) return errorJson("Invalid replay time or animation data", 400);
 
   const frameStates = payload.frames.map((frame) => ({
     x: frame.x,
@@ -58,14 +70,21 @@ export async function POST(request: NextRequest) {
       entryFromScene: payload.entryFromScene,
       exitToScene: payload.exitToScene,
     },
-    totalTime: payload.frames.at(-1)!.elapsed,
+    totalTime: payload.totalTime,
     frames: frameStates.map((frame) => [frame.x, frame.y]),
     frameStates,
     actionSequence: buildActionSequence(frameStates),
   };
+  let shareText: string;
+  try {
+    shareText = encodeCollection([room]);
+  } catch (error) {
+    if (error instanceof ReplayParseError) return errorJson(error.message, 400);
+    throw error;
+  }
   return noStoreJson({
     filename: `PathOfPain-${payload.sceneName}-${payload.gameVersion}.rtmc.txt`,
-    shareText: encodeCollection([room]),
+    shareText,
     sceneName: payload.sceneName,
     totalTime: room.totalTime,
     frameCount: room.frames.length,

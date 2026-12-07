@@ -1,0 +1,16 @@
+.git
+.next
+node_modules
+output
+data
+.env*
+.playwright-cli
+runtime/unity-webgl/**/Build/*.data*
+runtime/unity-webgl/**/Build/*.wasm*
+runtime/unity-webgl/**/Build/*.framework.js*
+runtime/hero/*.png
+
+playwright-report
+test-results
+coverage
+*.log

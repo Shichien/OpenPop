@@ -1,25 +1,29 @@
 {
   "schemaVersion": 1,
   "versions": {
-    "1.5.12620": {
-      "directory": "practice-1.5.12620-live-timer-v57-formal",
-      "compression": "brotli",
-      "replayCaptureAvailable": true,
-      "files": {
-        "dataUrl": "original-practice-1.5.12620-marked-return-v2.data.br",
-        "frameworkUrl": "original-practice-1.5.12620-marked-return-v2.framework.js.br",
-        "codeUrl": "original-practice-1.5.12620-marked-return-v2.wasm.br"
-      }
-    },
     "1.5.78.11833": {
-      "directory": "practice-1.5.78.11833-keyboard-queue-v4",
+      "directory": "practice-1.5.78.11833-respawn-20261207-v1",
       "compression": "brotli",
       "replayCaptureAvailable": true,
+      "r2Enabled": true,
       "files": {
-        "dataUrl": "original-practice-1.5.78.11833-keyboard-queue-candidate4.data.br",
-        "frameworkUrl": "original-practice-1.5.78.11833-keyboard-queue-candidate4.framework.js.br",
-        "codeUrl": "original-practice-1.5.78.11833-keyboard-queue-candidate4.wasm.br"
-      }
+        "dataUrl": "original-practice-1.5.78.11833-lifecycle-20261126-v7.data.br",
+        "frameworkUrl": "original-practice-1.5.78.11833-lifecycle-20261126-v7.framework.js.br",
+        "codeUrl": "original-practice-1.5.78.11833-lifecycle-20261126-v7.wasm.br"
+      },
+      "loader": "original-practice-1.5.78.11833-lifecycle-20261126-v7.loader.js"
+    },
+    "1.5.12620": {
+      "directory": "practice-1.5.12620-respawn-20261207-v1",
+      "compression": "brotli",
+      "replayCaptureAvailable": true,
+      "r2Enabled": true,
+      "files": {
+        "dataUrl": "original-practice-1.5.12620-lifecycle-20261126-v7.data.br",
+        "frameworkUrl": "original-practice-1.5.12620-lifecycle-20261126-v7.framework.js.br",
+        "codeUrl": "original-practice-1.5.12620-lifecycle-20261126-v7.wasm.br"
+      },
+      "loader": "original-practice-1.5.12620-lifecycle-20261126-v7.loader.js"
     }
   }
 }

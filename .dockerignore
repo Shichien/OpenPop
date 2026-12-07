@@ -19,3 +19,11 @@ runtime/hero/*.png
 runtime/unity-webgl/**/Build/*.data*
 runtime/unity-webgl/**/Build/*.wasm*
 runtime/unity-webgl/**/Build/*.framework.js*
+
+.env*
+.vercel
+.playwright-cli
+playwright-report
+test-results
+coverage
+*.log

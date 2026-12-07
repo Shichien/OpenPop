@@ -13,28 +13,59 @@ function ensure(condition, message) {
 async function main() {
   fs.mkdirSync(outputDir, { recursive: true });
   const browser = await chromium.launch({
+    executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE,
     headless: true,
     args: ["--use-gl=angle", "--use-angle=swiftshader"],
   });
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   await context.addInitScript((selectedVersion) => {
     window.localStorage.setItem("hk-practice-version", selectedVersion);
+    window.localStorage.setItem("hk-practice-version-revision", "2");
   }, version);
   const page = await context.newPage();
+  const candidate = process.env.PRACTICE_CANDIDATE_DIRECTORY;
+  if (candidate) {
+    const buildFiles = fs.readdirSync(path.resolve("runtime/unity-webgl", candidate, "Build"));
+    await page.route("**/api/practice/builds", async (route) => {
+      const response = await route.fetch();
+      const manifest = await response.json();
+      const build = manifest.versions.find((entry) => entry.id === version);
+      ensure(build, `Unknown candidate game version: ${version}`);
+      const base = `/unity-practice-builds/${candidate}`;
+      for (const [key, suffix] of Object.entries({ loaderUrl: ".loader.js", dataUrl: ".data.br", frameworkUrl: ".framework.js.br", codeUrl: ".wasm.br" })) {
+        const file = buildFiles.find((name) => name.endsWith(suffix));
+        ensure(file, `Candidate asset missing: ${suffix}`);
+        build[key] = `${base}/Build/${file}`;
+      }
+      build.streamingAssetsUrl = `${base}/StreamingAssets`;
+      build.r2Enabled = false;
+      await route.fulfill({ response, json: manifest });
+    });
+  }
   const errors = [];
+  const warnings = [];
+  const consoleLines = [];
+  const failedResources = [];
+  const errorLocations = [];
+  page.on("response", (response) => {
+    if (response.status() >= 400) failedResources.push({ url: response.url(), status: response.status() });
+  });
   const heroResourceUrls = new Set();
+  const unityResourceUrls = new Set();
   page.on("request", (request) => {
     const url = request.url();
     if (url.includes("/generated/hero/")) heroResourceUrls.add(url);
+    if (url.includes("/unity-practice-builds/")) unityResourceUrls.add(url);
   });
   page.on("pageerror", (error) => errors.push(String(error)));
   page.on("console", (message) => {
     const line = message.text().split("\n", 1)[0];
-    if (
-      message.type() === "error"
-      && !line.startsWith("[.WebGL-")
-      && !line.startsWith("Unsupported type: null")
-    ) errors.push(line);
+    consoleLines.push({ type: message.type(), text: message.text() });
+    if (message.type() === "error") {
+      errors.push(line);
+      errorLocations.push({ message: line, location: message.location() });
+    }
+    if (message.type() === "warning") warnings.push(line);
   });
 
   try {
@@ -47,7 +78,7 @@ async function main() {
       if (!runner) await page.waitForTimeout(50);
     }
     ensure(runner, "pop runner frame did not attach");
-    await runner.waitForSelector("#unity-canvas", { timeout: 30000 });
+    await runner.waitForSelector("#unity-canvas", { state: "attached", timeout: 30000 });
 
     const stateDeadline = Date.now() + 120000;
     let state = null;
@@ -75,22 +106,20 @@ async function main() {
     ensure(pageState.practice?.currentRoom === "White_Palace_06", `site bridge did not receive room state: ${JSON.stringify(pageState)}`);
     const siteOrigin = new URL(baseUrl).origin;
     const heroResources = [...heroResourceUrls];
-    ensure(heroResources.some((url) => new URL(url).pathname.endsWith(".json")), "R2 hero manifest was not requested");
-    ensure(heroResources.filter((url) => new URL(url).pathname.endsWith(".png")).length >= 14, "R2 hero atlases were not requested");
-    ensure(heroResources.every((url) => new URL(url).origin !== siteOrigin), `hero resources used the application server: ${heroResources.join(" | ")}`);
+    ensure(heroResources.length === 0, `Unused replay character assets loaded during startup: ${heroResources.join(" | ")}`);
+    const unityResources = [...unityResourceUrls];
+    if (candidate) {
+      for (const suffix of [".loader.js", ".data.br", ".framework.js.br", ".wasm.br"]) {
+        ensure(unityResources.some((url) => url.includes(`/unity-practice-builds/${candidate}/Build/`) && new URL(url).pathname.endsWith(suffix)), `Candidate Unity asset was not loaded: ${suffix}`);
+      }
+    }
     await page.screenshot({ path: path.join(outputDir, "site-seated.png") });
-    const knownOfficialStartupErrors = [
-      "Unsupported type: null",
-      "Couldn't find a Hero, make sure one exists in the scene.",
-      "NullReferenceException: Object reference not set to an instance of an object.",
-      "PlayMakerUnity2DProxy requires the 'PlayMaker Unity 2D' Prefab in the Scene.",
-    ];
-    const unexpectedErrors = errors.filter((line) => (
-      !knownOfficialStartupErrors.some((known) => line.trim().startsWith(known))
-    ));
-    ensure(unexpectedErrors.length === 0, `pop browser errors: ${unexpectedErrors.join(" | ")}`);
-    const summary = { baseUrl, version, state, pageState, heroResources, errors, unexpectedErrors };
+    const unexpectedErrors = errors;
+    const startupWarnings = warnings.filter((line) => /OnLevelWasLoaded|DontDestroyOnLoad only works/.test(line));
+    const summary = { baseUrl, version, candidate, state, pageState, heroResources, unityResources, errors, warnings, consoleLines, failedResources, errorLocations, startupWarnings, unexpectedErrors };
     fs.writeFileSync(path.join(outputDir, "summary.json"), JSON.stringify(summary, null, 2));
+    ensure(unexpectedErrors.length === 0, `pop browser errors: ${unexpectedErrors.join(" | ")}`);
+    ensure(startupWarnings.length === 0, `Unity startup warnings: ${startupWarnings.join(" | ")}`);
     process.stdout.write(`${JSON.stringify(summary, null, 2)}\n`);
   } finally {
     await browser.close();

@@ -35,6 +35,7 @@ let statePollId = null;
 let lastStateKey = "";
 let originalPracticeState = null;
 let replayRecording = null;
+let replayAttemptId = null;
 let pendingReplayTransition = null;
 let closedReplayScene = null;
 let lastBridgedState = null;
@@ -65,6 +66,9 @@ const PRACTICE_REPLAY_SPLIT_INDEX = new Map([
   ["White_Palace_20", 4],
 ]);
 
+const activeAssists = new Set();
+let attemptAssisted = false;
+
 const originalConsoleLog = console.log.bind(console);
 console.log = (...values) => {
   const line = values.map((value) => String(value)).join(" ");
@@ -75,6 +79,8 @@ console.log = (...values) => {
       INFINITE_HEALTH: "ToggleInfiniteHealth",
       INFINITE_SOUL: "ToggleInfiniteSoul",
     };
+    if (debugMatch[2] === "enabled") { activeAssists.add(debugMatch[1]); attemptAssisted = true; }
+    else activeAssists.delete(debugMatch[1]);
     send("practice-runner-debug-state", {
       method: methods[debugMatch[1]],
       enabled: debugMatch[2] === "enabled",
@@ -148,14 +154,18 @@ function finishReplayRecording(recording, exitScene, completed, timerState) {
     && recording.frames.length >= 2
   ) {
     const frames = recording.frames;
+    const splitTimes = timerState.splitTimes;
+    const totalTime = Number(splitTimes[expectedSplitIndex - 1])
+      - (expectedSplitIndex === 1 ? 0 : Number(splitTimes[expectedSplitIndex - 2]));
     send("practice-runner-replay-complete", {
       replay: {
         format: "original-practice-replay-v1",
         gameVersion: version,
+        assisted: attemptAssisted || activeAssists.size > 0,
         sceneName: recording.scene,
         entryFromScene: route.entry,
         exitToScene: route.exit,
-        totalTime: Number(frames[frames.length - 1].elapsed) || 0,
+        totalTime,
         frames,
       },
     });
@@ -166,6 +176,12 @@ function finishReplayRecording(recording, exitScene, completed, timerState) {
 window.OriginalPracticeReceiveReplayFrame = (rawFrame) => {
   try {
     const frame = JSON.parse(rawFrame);
+    if (frame.attemptId != null && frame.attemptId !== replayAttemptId) {
+      discardReplayRecording();
+      closedReplayScene = null;
+      replayAttemptId = frame.attemptId;
+      attemptAssisted = activeAssists.size > 0;
+    }
     const route = PRACTICE_REPLAY_ROUTES.get(frame.scene);
     if (!route) return;
     if (closedReplayScene === frame.scene) return;
@@ -194,7 +210,7 @@ window.OriginalPracticeReceiveReplayFrame = (rawFrame) => {
       animFrame: Math.max(0, Math.floor(Number(frame.animFrame) || 0)),
     });
   } catch (error) {
-    console.error("Replay 帧读取失败", error);
+    console.error("Could not read replay frame", error);
   }
 };
 
@@ -224,6 +240,7 @@ function readCompactPracticeState() {
     );
     return {
       currentRoom: officialState.scene || null,
+      unifiedHotkeys: typeof window.OriginalPracticeHandleKeyDown === "function",
       nextScene: officialState.nextScene || "",
       roomIndex: 0,
       roomCount: 4,
@@ -332,8 +349,10 @@ function startStateBridge() {
         practiceVisible = true;
         recoveryActive = false;
         canvas.style.setProperty("visibility", "visible", "important");
-        canvas.focus();
-        if (becameReady) send("practice-runner-ready");
+        if (becameReady) {
+          canvas.focus();
+          send("practice-runner-ready");
+        }
       }
       if (closedReplayScene && closedReplayScene !== compactState.currentRoom) {
         closedReplayScene = null;
@@ -359,12 +378,13 @@ function startStateBridge() {
       lastBridgedState = compactState;
       send("practice-runner-state", compactState);
     } catch (error) {
-      console.error("苦痛之路计时状态读取失败", error);
+      console.error("Could not read the Path of Pain timer state", error);
     }
   }, 100);
 }
 
 function handleTimerHotkey(event) {
+  if (typeof window.OriginalPracticeHandleKeyDown === "function") return;
   if (event.code !== "F5" && event.code !== "F6") return;
   event.preventDefault();
   if (event.code === "F5" && unityInstance) {
@@ -375,15 +395,15 @@ function handleTimerHotkey(event) {
 async function readBuild() {
   const response = await fetch("/api/practice/builds", { cache: "no-store" });
   if (!response.ok) {
-    throw new Error(`版本清单读取失败：${response.status}`);
+    throw new Error(`Could not load the version list: ${response.status}`);
   }
   const manifest = await readJsonResponse(response, "Build manifest");
   const build = (manifest.versions || []).find((candidate) => candidate.id === version);
   if (!build) {
-    throw new Error(`未知的游戏版本：${version || "未指定"}`);
+    throw new Error(`Unknown game version: ${version || "not specified"}`);
   }
   if (!build.available) {
-    throw new Error(build.error || `${version} 的官方运行包不可用`);
+    throw new Error(build.error || `The official build for ${version} is unavailable`);
   }
   return build;
 }
@@ -393,16 +413,16 @@ function loadScript(url) {
     loaderScript = document.createElement("script");
     loaderScript.src = url;
     loaderScript.onload = resolve;
-    loaderScript.onerror = () => reject(new Error(`${version} 的 Unity 加载器读取失败`));
+    loaderScript.onerror = () => reject(new Error(`Could not load the Unity loader for ${version}`));
     document.body.appendChild(loaderScript);
   });
 }
 
-async function start() {
-  const build = await readBuild();
+async function start(build) {
+  if (!build) build = await readBuild();
   await loadScript(build.loaderUrl);
   if (typeof window.createUnityInstance !== "function") {
-    throw new Error(`${version} 的 Unity 加载器没有提供启动函数`);
+    throw new Error(`The Unity loader for ${version} does not provide a start function`);
   }
 
   const config = {
@@ -461,7 +481,9 @@ function handleMessage(event) {
   if (event.source !== window.parent || event.origin !== window.location.origin) {
     return;
   }
-  if (event.data?.type === "practice-runner-quit") {
+  if (event.data?.type === "practice-runner-build" && event.data.version === version) {
+    start(event.data.build).catch(reportStartError);
+  } else if (event.data?.type === "practice-runner-quit") {
     quit();
   } else if (event.data?.type === "practice-debug-command") {
     if (!unityInstance) {
@@ -469,6 +491,7 @@ function handleMessage(event) {
     }
     const method = String(event.data.method || "");
     const allowedMethods = new Set([
+      "DumpPracticeRenderState",
       "ToggleNoclip",
       "ToggleInfiniteHealth",
       "ToggleInfiniteSoul",
@@ -492,9 +515,11 @@ function handleMessage(event) {
 
 window.addEventListener("message", handleMessage);
 window.addEventListener("keydown", handleTimerHotkey, { capture: true });
-send("practice-runner-mounted");
-start().catch((error) => {
+function reportStartError(error) {
   send("practice-runner-error", {
     message: error instanceof Error ? error.message : String(error),
   });
-});
+}
+
+if (window.parent === window) start().catch(reportStartError);
+else send("practice-runner-mounted");

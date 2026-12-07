@@ -1,0 +1,90 @@
+{
+  "White_Palace_18": {
+    "entry": {
+      "center": [
+        300.5,
+        13.0
+      ],
+      "halfSize": [
+        0.5,
+        2.0
+      ]
+    },
+    "exit": {
+      "center": [
+        78.0,
+        44.5
+      ],
+      "halfSize": [
+        2.0,
+        0.5
+      ]
+    }
+  },
+  "White_Palace_17": {
+    "entry": {
+      "center": [
+        80.0,
+        -0.5
+      ],
+      "halfSize": [
+        2.0,
+        0.5
+      ]
+    },
+    "exit": {
+      "center": [
+        120.5,
+        34.0
+      ],
+      "halfSize": [
+        0.5,
+        2.0
+      ]
+    }
+  },
+  "White_Palace_19": {
+    "entry": {
+      "center": [
+        87.0,
+        34.0
+      ],
+      "halfSize": [
+        0.5,
+        2.0
+      ]
+    },
+    "exit": {
+      "center": [
+        18.0,
+        168.5
+      ],
+      "halfSize": [
+        2.0,
+        0.5
+      ]
+    }
+  },
+  "White_Palace_20": {
+    "entry": {
+      "center": [
+        10.0,
+        154.0
+      ],
+      "halfSize": [
+        2.0,
+        0.5
+      ]
+    },
+    "exit": {
+      "center": [
+        281.909084,
+        121.316905
+      ],
+      "halfSize": [
+        3.71792,
+        0.806348
+      ]
+    }
+  }
+}

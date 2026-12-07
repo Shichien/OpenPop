@@ -4,14 +4,16 @@ import * as oauth from "oauth4webapi";
 import { jwtVerify, SignJWT } from "jose";
 import type { NextRequest } from "next/server";
 
+import { discordAvatarUrl, githubAvatarUrl } from "@/lib/avatar";
 import { publicUrl, sessionCookieSecure, sessionSecret } from "@/lib/config";
+import { HttpError } from "@/lib/http-error";
 import { getUser, upsertOAuthUser, type PublicUser } from "@/lib/database";
 
-export const PROVIDERS = ["discord", "github"] as const;
+export const PROVIDERS = ["github", "discord", "x"] as const;
 export type Provider = (typeof PROVIDERS)[number];
 
 const SESSION_COOKIE = "pop_session";
-const OAUTH_COOKIE = "pop_oauth";
+const oauthCookieName = (provider: Provider) => `pop_oauth_${provider}`;
 const SESSION_SECONDS = 60 * 60 * 24 * 30;
 const OAUTH_SECONDS = 60 * 10;
 
@@ -23,9 +25,11 @@ type ProviderDefinition = {
 };
 
 function credentials(provider: Provider): { clientId: string; clientSecret: string } {
-  return provider === "github"
-    ? { clientId: String(process.env.GITHUB_CLIENT_ID || "").trim(), clientSecret: String(process.env.GITHUB_CLIENT_SECRET || "").trim() }
-    : { clientId: String(process.env.DISCORD_CLIENT_ID || "").trim(), clientSecret: String(process.env.DISCORD_CLIENT_SECRET || "").trim() };
+  const prefix = { github: "GITHUB", discord: "DISCORD", x: "X" }[provider];
+  return {
+    clientId: String(process.env[prefix + "_CLIENT_ID"] || "").trim(),
+    clientSecret: String(process.env[prefix + "_CLIENT_SECRET"] || "").trim(),
+  };
 }
 
 function providerDefinition(provider: Provider): ProviderDefinition {
@@ -36,9 +40,21 @@ function providerDefinition(provider: Provider): ProviderDefinition {
       clientSecret,
       scope: "read:user",
       authorizationServer: {
-        issuer: "https://github.com",
+        issuer: "https://github.com/login/oauth",
         authorization_endpoint: "https://github.com/login/oauth/authorize",
         token_endpoint: "https://github.com/login/oauth/access_token",
+      },
+    };
+  }
+  if (provider === "x") {
+    return {
+      clientId,
+      clientSecret,
+      scope: "tweet.read users.read",
+      authorizationServer: {
+        issuer: "https://x.com",
+        authorization_endpoint: "https://x.com/i/oauth2/authorize",
+        token_endpoint: "https://api.x.com/2/oauth2/token",
       },
     };
   }
@@ -86,7 +102,7 @@ async function verifyToken(token: string): Promise<Record<string, unknown> | nul
 
 export async function beginOAuth(request: NextRequest, provider: Provider) {
   const definition = providerDefinition(provider);
-  if (!definition.clientId || !definition.clientSecret) throw new Error("该登录方式尚未配置");
+  if (!definition.clientId || !definition.clientSecret) throw new Error("This sign-in method is not configured");
   const state = oauth.generateRandomState();
   const verifier = oauth.generateRandomCodeVerifier();
   const challenge = await oauth.calculatePKCECodeChallenge(verifier);
@@ -106,7 +122,11 @@ export async function beginOAuth(request: NextRequest, provider: Provider) {
 }
 
 async function resolveIdentity(provider: Provider, accessToken: string) {
-  const url = provider === "github" ? "https://api.github.com/user" : "https://discord.com/api/users/@me";
+  const url = {
+    github: "https://api.github.com/user",
+    discord: "https://discord.com/api/users/@me",
+    x: "https://api.x.com/2/users/me?user.fields=profile_image_url",
+  }[provider];
   const response = await fetch(url, {
     headers: {
       Authorization: `Bearer ${accessToken}`,
@@ -115,8 +135,22 @@ async function resolveIdentity(provider: Provider, accessToken: string) {
     },
     cache: "no-store",
   });
-  if (!response.ok) throw new Error(`${provider} 用户信息读取失败：${response.status}`);
-  const profile = await response.json() as Record<string, unknown>;
+  if (!response.ok) throw new Error(`Could not read the ${provider} user profile: ${response.status}`);
+  const payload = await response.json() as Record<string, unknown>;
+  const profile = (provider === "x" ? payload.data : payload) as Record<string, unknown> | undefined;
+  if (!profile || !String(profile.id || "").trim()) {
+    throw new Error(`The ${provider} user profile has no account ID`);
+  }
+  if (provider === "x") {
+    const login = String(profile.username || "").trim();
+    return {
+      provider,
+      providerUserId: String(profile.id),
+      providerLogin: login,
+      displayName: String(profile.name || login).trim(),
+      avatarUrl: String(profile.profile_image_url || "").trim(),
+    };
+  }
   if (provider === "github") {
     const login = String(profile.login || "").trim();
     return {
@@ -124,41 +158,46 @@ async function resolveIdentity(provider: Provider, accessToken: string) {
       providerUserId: String(profile.id || ""),
       providerLogin: login,
       displayName: String(profile.name || login).trim(),
-      avatarUrl: String(profile.avatar_url || "").trim(),
+      avatarUrl: githubAvatarUrl(login, String(profile.avatar_url || "")),
     };
   }
   const providerUserId = String(profile.id || "");
   const login = String(profile.global_name || profile.username || "").trim();
-  const avatar = String(profile.avatar || "");
   return {
     provider,
     providerUserId,
     providerLogin: String(profile.username || login).trim(),
     displayName: login,
-    avatarUrl: avatar ? `https://cdn.discordapp.com/avatars/${providerUserId}/${avatar}.png?size=128` : "",
+    avatarUrl: discordAvatarUrl(providerUserId, String(profile.avatar || "")),
   };
 }
 
 export async function finishOAuth(request: NextRequest, provider: Provider): Promise<{ user: PublicUser; session: string }> {
-  const oauthToken = request.cookies.get(OAUTH_COOKIE)?.value;
+  const oauthToken = request.cookies.get(oauthCookieName(provider))?.value;
   const stored = oauthToken ? await verifyToken(oauthToken) : null;
   if (!stored || stored.provider !== provider || typeof stored.state !== "string" || typeof stored.verifier !== "string" || typeof stored.redirectUri !== "string") {
-    throw new Error("OAuth 登录状态已失效，请重新登录");
+    throw new Error("The OAuth sign-in state has expired. Please sign in again");
   }
   const definition = providerDefinition(provider);
   const client: oauth.Client = { client_id: definition.clientId };
-  const parameters = oauth.validateAuthResponse(definition.authorizationServer, client, request.nextUrl, stored.state);
+  const parameters = oauth.validateAuthResponse(definition.authorizationServer, client, new URL(request.url), stored.state);
   const tokenResponse = await oauth.authorizationCodeGrantRequest(
     definition.authorizationServer,
     client,
-    oauth.ClientSecretPost(definition.clientSecret),
+    provider === "x"
+      ? (_server, client, _body, headers) => {
+        // X expects literal client credentials in HTTP Basic, not form-encoded ones.
+        const value = Buffer.from(`${client.client_id}:${definition.clientSecret}`, "utf8").toString("base64");
+        headers.set("authorization", `Basic ${value}`);
+      }
+      : oauth.ClientSecretPost(definition.clientSecret),
     parameters,
     stored.redirectUri,
     stored.verifier,
   );
   const tokens = await oauth.processAuthorizationCodeResponse(definition.authorizationServer, client, tokenResponse);
-  if (typeof tokens.access_token !== "string") throw new Error("OAuth 平台没有返回访问令牌");
-  const user = upsertOAuthUser(await resolveIdentity(provider, tokens.access_token));
+  if (typeof tokens.access_token !== "string") throw new Error("The OAuth provider did not return an access token");
+  const user = await upsertOAuthUser(await resolveIdentity(provider, tokens.access_token));
   return { user, session: await signToken({ userId: user.id }, SESSION_SECONDS) };
 }
 
@@ -171,11 +210,11 @@ export async function currentUser(request: NextRequest): Promise<PublicUser | nu
 
 export async function requireUser(request: NextRequest): Promise<PublicUser> {
   const user = await currentUser(request);
-  if (!user) throw new Error("请先通过 GitHub 或 Discord 登录");
+  if (!user) throw new HttpError("Sign in with GitHub, Discord or X first", 401);
   return user;
 }
 
-export const authCookieNames = { session: SESSION_COOKIE, oauth: OAUTH_COOKIE } as const;
+export const authCookieNames = { session: SESSION_COOKIE, oauth: oauthCookieName } as const;
 export const authCookieOptions = {
   httpOnly: true,
   sameSite: "lax" as const,

@@ -2,13 +2,13 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
 export const metadata: Metadata = {
-  title: "苦痛之路练习",
-  description: "Hollow Knight 苦痛之路练习、计时和 Replay 社区",
+  title: "Path of Pain Practice",
+  description: "Hollow Knight Path of Pain practice, timing and replay community",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    <html lang="zh-CN">
+    <html lang="en">
       <body>{children}</body>
     </html>
   );

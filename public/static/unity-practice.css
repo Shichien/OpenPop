@@ -1,4 +1,30 @@
+/* Hollow Knight's own typefaces, taken from the game's Font assets. */
+@font-face {
+  font-family: "Trajan Pro";
+  src: url("/static/fonts/TrajanPro-Regular.otf") format("opentype");
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Trajan Pro";
+  src: url("/static/fonts/TrajanPro-Bold.otf") format("opentype");
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Perpetua;
+  src: url("/static/fonts/Perpetua.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+
 :root {
+  /* Titles use Trajan Pro and running text Perpetua, as in the game's menus. The trailing families
+     only cover player names in scripts those two fonts lack. */
+  --hk-title: "Trajan Pro", Perpetua, Georgia, "Noto Serif SC", "Songti SC", serif;
+  --hk-text: Perpetua, Georgia, "Noto Serif SC", "Songti SC", "Microsoft YaHei", serif;
   color-scheme: dark;
   font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
   background: #090b0e;
@@ -56,101 +82,42 @@ body {
   pointer-events: none;
 }
 
+/* LiveSplit-style timer. */
 .live-timer {
   position: absolute;
   z-index: 4;
   top: 0;
   right: 0;
-  width: 164px;
+  width: 250px;
   overflow: hidden;
-  border: 1px solid #282828;
-  border-top: 0;
-  border-right: 0;
-  background: rgb(10 12 15 / 95%);
-  box-shadow: -5px 6px 18px rgb(0 0 0 / 42%);
+  background: rgb(18 18 18 / 94%);
   color: #fff;
   font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
 .live-timer[hidden] { display: none; }
 
-.replay-export-prompt {
-  position: absolute;
-  z-index: 7;
-  right: 10px;
-  bottom: 10px;
-  width: calc(100% - 20px);
-  padding: 14px;
-  border: 1px solid #9aaeb2;
-  border-radius: 4px;
-  background: rgb(12 18 22 / 98%);
-  box-shadow: 0 0 0 1px rgb(210 234 239 / 9%), 0 12px 30px rgb(0 0 0 / 62%);
-  color: #edf0f2;
-  font-variant-numeric: tabular-nums;
-}
-
-.replay-export-prompt[hidden] { display: none; }
-.debug-panel.collapsed .replay-export-prompt { display: none; }
-
-.replay-export-summary {
+.live-timer-header {
   display: flex;
-  align-items: baseline;
-  min-width: 0;
-  gap: 6px;
-  margin: 0 0 12px;
-  overflow: hidden;
-  color: #c2cbd0;
-  font-size: 12px;
-  line-height: 1.3;
-  white-space: nowrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  min-height: 31px;
+  padding: 3px 7px 4px 26px;
+  background: linear-gradient(90deg, #171717, #2a2a2a 58%, #1b1b1b);
+  color: #f5f5f5;
 }
 
-.replay-export-summary strong {
-  flex: 0 0 auto;
-  color: #edf0f2;
-  font-size: 14px;
-  letter-spacing: 0;
+.live-timer-header h1 {
+  flex: 1;
+  margin: 0;
+  font: 600 12px/1.1 "Segoe UI", sans-serif;
+  text-align: center;
 }
 
-.replay-export-summary span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.replay-export-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-
-.replay-export-actions button {
-  min-height: 36px;
-  border: 1px solid #4a5359;
-  border-radius: 4px;
-  background: #20262c;
-  color: #edf0f2;
-  cursor: pointer;
-  font: 500 12px/1.2 "Segoe UI", "Microsoft YaHei", sans-serif;
-}
-
-.replay-export-actions button:first-child {
-  border-color: #aab4ba;
-  background: #e3e8eb;
-  color: #111519;
-}
-
-.replay-export-actions button:hover,
-.replay-export-actions button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-.replay-export-actions button:disabled { cursor: wait; opacity: 0.6; }
-
-#replay-export-error {
-  margin: 10px 0 0;
-  color: #e6b1aa;
-  font-size: 12px;
-  line-height: 1.4;
-}
+.live-timer-header h1 span { display: block; font-size: 11px; font-weight: 500; }
+.live-timer-header > span { padding-left: 6px; font-size: 11px; line-height: 26px; }
 
 .timer-splits { margin: 0; padding: 0; list-style: none; }
 
@@ -158,84 +125,210 @@ body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  min-height: 24px;
-  gap: 4px;
-  padding: 2px 6px;
-  border-bottom: 1px solid rgb(255 255 255 / 3%);
-  color: #fff;
-  font-size: 10px;
+  min-height: 23px;
+  gap: 8px;
+  padding: 1px 7px;
+  border-bottom: 1px solid rgb(0 0 0 / 22%);
+  background: linear-gradient(90deg, #292929, #1e1e1e);
+  color: #f5f5f5;
+  font-size: 12px;
 }
 
-.timer-splits li:nth-child(even) { background: rgb(255 255 255 / 1%); }
-.timer-splits li.current { background: linear-gradient(#3373f4, #153574); }
-.timer-splits li.completed { color: #d9d9d9; }
-.timer-splits li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.timer-splits li time { min-width: 40px; text-align: right; }
+.timer-splits li span {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 7px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
-.live-timer-clock {
+.split-icon {
+  display: block;
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+}
+
+.timer-splits li.current { background: linear-gradient(90deg, #333, #202020); }
+.timer-splits li.completed { color: #ddd; }
+.timer-splits li time { min-width: 48px; text-align: right; }
+.timer-splits li time small { color: #bdbdbd; font-size: 10px; }
+
+.live-timer-clocks { padding: 5px 7px 3px; text-align: right; }
+
+.live-timer-clock,
+.live-timer-real {
   display: flex;
   justify-content: flex-end;
   align-items: flex-end;
-  min-height: 46px;
-  padding: 0 7px 3px;
-  background: linear-gradient(90deg, transparent, rgb(34 34 34 / 72%));
+  min-width: 0;
+  padding: 0;
+  background: none;
 }
 
-#timer-clock {
+#timer-clock,
+#timer-real-clock {
+  display: block;
   max-width: 100%;
   overflow: hidden;
   color: #acacac;
-  font-family: "Century Gothic", "Segoe UI", sans-serif;
-  font-size: 36px;
-  line-height: 1;
+  font-family: "Century Gothic", "Trebuchet MS", "Segoe UI", sans-serif;
+  font-size: 39px;
+  font-weight: 700;
+  line-height: 1.12;
   text-align: right;
   text-overflow: clip;
   white-space: nowrap;
   letter-spacing: 0;
 }
 
-.live-timer-real {
-  min-height: 16px;
-  padding: 0 7px 3px;
-  color: #858585;
-  font-size: 9px;
-  text-align: right;
-}
-
+#timer-real-clock { font-size: 36px; line-height: 1.13; }
 .live-timer[data-comparison="ahead"] #timer-clock { color: #00cc36; }
 .live-timer[data-comparison="behind"] #timer-clock { color: #cc1200; }
 .live-timer[data-timer-state="paused"] #timer-clock { color: #7a7a7a; }
 
-.live-timer-footer {
+.live-timer-footer { position: relative; padding: 2px 0 1px; }
+
+.timer-details { margin: 0; color: #e6e6e6; font-size: 11px; }
+.timer-details div { display: flex; justify-content: space-between; gap: 8px; padding: 2px 7px; }
+.timer-details dt { margin: 0; font-weight: 400; }
+.timer-details dd { flex: 0 0 auto; margin: 0; text-align: right; }
+.timer-actions { display: none; gap: 3px; }
+
+/* Extra timer row, shown when a room is finished: save the recording to the leaderboard or skip it.
+   It reads like the detail rows above it; signing in and naming the run unfold underneath. */
+.timer-replay {
+  border-top: 1px solid rgb(255 255 255 / 9%);
+  color: #bdbdbd;
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.timer-replay[hidden],
+.timer-replay [hidden] { display: none; }
+
+.timer-replay-row {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  min-height: 26px;
-  padding: 1px 4px;
-  border-top: 1px solid rgb(255 255 255 / 8%);
-  color: #acacac;
-  font-size: 11px;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 24px;
+  padding: 2px 7px;
 }
 
-.timer-actions { display: flex; gap: 3px; }
+#replay-export-title {
+  color: #fff;
+  font-weight: 600;
+  white-space: nowrap;
+}
 
-.timer-actions button {
+.timer-replay-text {
+  display: block;
+  min-width: 0;
+  margin: 0;
+  padding: 1px 7px 4px;
+  overflow-wrap: anywhere;
+}
+
+.timer-replay-text strong { color: #fff; }
+
+.timer-replay-buttons {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 11px;
+}
+
+/* Text and icon actions; no boxes. */
+.timer-replay-buttons button {
   display: grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
+  height: 20px;
   padding: 0;
-  border: 1px solid transparent;
-  border-radius: 3px;
-  background: transparent;
-  color: #d6d6d6;
+  border: 0;
+  background: none;
+  color: #bdbdbd;
   cursor: pointer;
-  font-size: 11px;
-  line-height: 1;
+  font: 600 11px/1 "Segoe UI", "Microsoft YaHei", sans-serif;
+  transition: color 120ms ease;
 }
 
-.timer-actions button:hover,
-.timer-actions button:focus-visible { border-color: #555; background: #272727; outline: none; }
+.timer-replay-buttons .timer-replay-primary {
+  color: #fff;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.timer-replay-buttons button:not(:disabled):hover { color: #fff; }
+.timer-replay-buttons .timer-replay-primary:hover { text-decoration-thickness: 2px; }
+
+.timer-replay-buttons button:disabled {
+  cursor: not-allowed;
+  opacity: 0.35;
+}
+
+.timer-replay-icon svg {
+  width: 13px;
+  height: 13px;
+}
+
+.timer-replay-link {
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: #8f8f8f;
+  cursor: pointer;
+  font: 500 10px/1.2 "Segoe UI", "Microsoft YaHei", sans-serif;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.timer-replay-link:hover { color: #fff; }
+
+.timer-replay-export {
+  display: block;
+  margin: 0 7px 5px auto;
+}
+
+#replay-player-name {
+  display: block;
+  width: calc(100% - 14px);
+  height: 22px;
+  margin: 0 7px 6px;
+  padding: 0 1px;
+  border: 0;
+  border-bottom: 1px solid #777;
+  border-radius: 0;
+  background: transparent;
+  color: #fff;
+  font: 500 12px/1 "Segoe UI", "Microsoft YaHei", sans-serif;
+}
+
+#replay-player-name:focus {
+  border-bottom-color: #fff;
+  outline: none;
+}
+
+.timer-replay button:focus-visible {
+  outline: 1px solid #fff;
+  outline-offset: 2px;
+}
+
+.timer-replay[aria-busy="true"] :is(button, input) {
+  cursor: wait;
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+#replay-export-error {
+  margin: 0;
+  padding: 1px 7px 5px;
+  color: #ff8d80;
+  overflow-wrap: anywhere;
+}
 
 .loading-screen,
 .error-screen {
@@ -305,11 +398,12 @@ body {
   width: 276px;
   height: 100vh;
   overflow: hidden;
-  border-left: 1px solid #536166;
-  background:
-    linear-gradient(180deg, rgb(31 42 47 / 92%) 0, rgb(15 20 24 / 98%) 128px),
-    #0f1418;
-  box-shadow: inset 8px 0 24px rgb(0 0 0 / 24%);
+  /* Hollow Knight menu palette: black, off-white, and one infection-orange accent. */
+  --panel-text: #f1f0ec;
+  --panel-muted: rgb(255 255 255 / 50%);
+  --panel-on: #f47f20;
+  border-left: 1px solid rgb(255 255 255 / 10%);
+  background: linear-gradient(180deg, #0b0c0f 0, #050608 100%);
   transition: width 180ms ease;
 }
 
@@ -317,32 +411,81 @@ body {
   width: 42px;
 }
 
+/* White Palace thorns and saws settled along the bottom of the panel. */
+.panel-scenery {
+  position: absolute;
+  bottom: min(0px, calc(100vh - 860px)); /* sink below the controls on short windows */
+  left: 0;
+  width: 275px;
+  height: 380px;
+  overflow: hidden;
+  filter: brightness(0.82) saturate(0.85);
+  mask-image: linear-gradient(180deg, transparent 0, #000 46%);
+  pointer-events: none;
+  transition: opacity 100ms ease;
+}
+
+.collapsed .panel-scenery { opacity: 0; }
+
+.panel-scenery img {
+  position: absolute;
+  display: block;
+  height: auto;
+  user-select: none;
+}
+
+.saw-a { right: -96px; bottom: 118px; width: 214px; }
+.saw-b { bottom: -78px; left: 30px; width: 176px; }
+.thorn-a { bottom: -96px; left: -62px; width: 214px; transform: rotate(-18deg); }
+.thorn-b { bottom: -124px; left: 74px; width: 232px; transform: rotate(24deg) scaleX(-1); }
+.thorn-c { right: -76px; bottom: 4px; width: 184px; transform: rotate(68deg); }
+.thorn-d { bottom: 92px; left: -92px; width: 172px; transform: rotate(-76deg) scaleX(-1); }
+
 .panel-toggle {
   position: absolute;
   top: 14px;
-  right: 10px;
+  right: 16px;
   z-index: 2;
+  display: grid;
+  place-items: center;
   width: 28px;
   height: 28px;
-  border: 1px solid #607076;
-  border-radius: 4px;
-  background: #182229;
-  color: #dfe3e6;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--panel-muted);
   cursor: pointer;
+  transition: color 120ms ease, filter 120ms ease;
 }
 
+.panel-toggle:hover { color: #fff; }
+.panel-toggle svg { transition: transform 180ms ease; }
+.debug-panel.collapsed .panel-toggle { right: 7px; }
+.debug-panel.collapsed .panel-toggle svg { transform: rotate(180deg); }
+
+/* Keyboard focus glows like a selected menu entry; text options also get the pointers below. */
 .panel-toggle:focus-visible,
+.debug-actions button:focus-visible,
+.debug-panel .oauth-button:focus-visible,
+.debug-panel .social-user button:focus-visible,
+.debug-panel .social-user .social-upload:focus-within,
 .version-option:has(input:focus-visible) {
-  outline: 2px solid #f1f3f4;
-  outline-offset: 2px;
+  outline: none;
+  color: #fff;
+  filter: drop-shadow(0 0 5px rgb(255 255 255 / 75%));
 }
 
 .debug-content {
-  width: 276px;
+  position: relative;
+  z-index: 1;
+  width: 275px; /* panel width minus its 1px left border */
   height: 100%;
   overflow-y: auto;
   padding: 12px 16px 24px;
   opacity: 1;
+  scrollbar-color: rgb(255 255 255 / 22%) transparent;
+  scrollbar-width: thin;
+  font-family: var(--hk-text);
   transition: opacity 100ms ease;
 }
 
@@ -354,101 +497,132 @@ body {
 .practice-header {
   position: relative;
   display: grid;
-  grid-template-columns: 48px minmax(0, 1fr);
-  align-items: center;
-  min-height: 88px;
-  gap: 10px;
-  padding: 9px 34px 12px 0;
-  border-bottom: 1px solid #708087;
+  justify-items: center;
+  padding: 4px 0 24px;
 }
 
-.practice-header::before,
 .practice-header::after {
   content: "";
   position: absolute;
-  bottom: -4px;
-  width: 32px;
-  height: 7px;
-  border-top: 1px solid #a8bac0;
-}
-
-.practice-header::before {
-  left: 0;
-  transform: skewX(-35deg);
-}
-
-.practice-header::after {
   right: 0;
-  transform: skewX(35deg);
+  bottom: 0;
+  left: 0;
+  height: 20px;
+  background: url("/static/hk-fleur-top.png") center / contain no-repeat;
+  opacity: 0.9;
+  pointer-events: none;
 }
 
 .panel-knight {
   display: block;
-  width: 43px;
-  height: 72px;
+  width: 70px;
+  height: 66px;
   object-fit: contain;
-  filter: drop-shadow(0 0 7px rgb(205 238 246 / 34%));
+  filter: drop-shadow(0 0 12px rgb(255 255 255 / 30%));
 }
 
-.debug-content h1 {
+/* Section titles: Trajan capitals, centred as the game's menu headings are. */
+.panel-label,
+.debug-panel .social-header h2 {
   margin: 0;
-  letter-spacing: 0;
+  color: var(--panel-text);
+  font: 700 13px/1 var(--hk-title);
+  letter-spacing: 0.16em;
+  text-align: center;
+  text-transform: uppercase;
+  white-space: nowrap;
 }
 
-.debug-content h1 {
-  color: #f4f7f7;
-  font-family: Georgia, "Songti SC", serif;
-  font-size: 21px;
-  font-weight: 600;
-  text-shadow: 0 1px 8px rgb(190 226 235 / 22%);
-}
+.panel-label { margin-top: 22px; }
 
 fieldset {
-  margin: 24px 0 0;
+  margin: 12px 0 0;
   padding: 0;
   border: 0;
 }
 
-legend {
-  margin-bottom: 10px;
-  color: #aab1b6;
-  font-size: 12px;
+/* Options are plain text, as in the game's menus. Hovering, focusing or selecting one brings in the
+   main-menu pointers on both sides of its label instead of drawing a box around it. */
+.version-option strong,
+.debug-label {
+  position: relative;
+  white-space: nowrap;
 }
 
+.version-option strong::before,
+.version-option strong::after,
+.debug-label::before,
+.debug-label::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 12px;
+  margin-top: -6px;
+  background: url("/static/hk-menu-pointer.png") center / contain no-repeat;
+  opacity: 0;
+  transition: opacity 140ms ease;
+  pointer-events: none;
+}
+
+.version-option strong::before,
+.debug-label::before {
+  right: 100%;
+  margin-right: 6px;
+  transform: scaleX(-1);
+}
+
+.version-option strong::after,
+.debug-label::after {
+  left: 100%;
+  margin-left: 6px;
+}
+
+.version-option:not(:has(input:disabled)):hover strong::before,
+.version-option:not(:has(input:disabled)):hover strong::after,
+.version-option:has(input:checked) strong::before,
+.version-option:has(input:checked) strong::after,
+.version-option:has(input:focus-visible) strong::before,
+.version-option:has(input:focus-visible) strong::after,
+.debug-actions button:hover .debug-label::before,
+.debug-actions button:hover .debug-label::after,
+.debug-actions button:focus-visible .debug-label::before,
+.debug-actions button:focus-visible .debug-label::after { opacity: 1; }
+
 .version-picker {
-  margin-top: 18px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
 }
 
 .version-option {
+  position: relative;
   display: grid;
-  grid-template-columns: 18px minmax(0, 1fr);
-  gap: 10px;
-  align-items: center;
-  min-height: 46px;
-  margin-bottom: 8px;
-  padding: 9px 10px;
-  border: 1px solid #3e4a50;
-  border-radius: 4px;
-  background: rgb(13 19 23 / 74%);
+  place-items: center;
+  min-width: 0;
+  min-height: 30px;
+  color: var(--panel-muted);
   cursor: pointer;
+  transition: color 120ms ease, filter 120ms ease;
 }
 
-.version-option:has(input:checked) {
-  border-color: #b9d1d6;
-  background: #223039;
-  box-shadow: inset 3px 0 0 #dceff2;
-}
+.version-option:hover,
+.version-option:has(input:checked) { color: #fff; }
 
 .version-option:has(input:disabled) {
+  color: var(--panel-muted);
   cursor: not-allowed;
-  opacity: 0.5;
+  opacity: 0.45;
 }
 
 .version-option input {
-  width: 15px;
-  height: 15px;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   margin: 0;
-  accent-color: #e6e9eb;
+  cursor: inherit;
+  opacity: 0;
 }
 
 .version-option span,
@@ -457,9 +631,7 @@ legend {
   min-width: 0;
 }
 
-.version-option strong {
-  font: 600 13px/1.4 Consolas, monospace;
-}
+.version-option strong { font: 400 15px/1 var(--hk-text); }
 
 .replay-ghost-controls {
   padding-top: 20px;
@@ -517,47 +689,235 @@ legend {
   line-height: 1.45;
 }
 
+/* Compact menu controls: shortcuts and state share the same baseline. */
 .debug-actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  margin: 18px 0 0;
-  padding: 18px 0 0;
-  border: 0;
-  border-top: 1px solid #536166;
+  gap: 3px 8px;
 }
-
 .debug-actions button {
-  min-height: 36px;
-  border: 1px solid #46545a;
-  border-radius: 4px;
-  background: #151e23;
-  color: #dfe3e6;
+  display: grid;
+  grid-template-columns: auto auto;
+  align-content: center;
+  justify-content: center;
+  align-items: center;
+  gap: 4px 6px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 5px 2px;
+  border: 0;
+  border-bottom: 1px solid rgb(220 225 232 / 13%);
+  border-radius: 0;
+  background: transparent;
+  color: #d9dce1;
   cursor: pointer;
-  font: 500 12px/1.2 "Segoe UI", "Microsoft YaHei", sans-serif;
+  font: 400 14px/1.05 var(--hk-text);
+  text-align: center;
+  transition: color 120ms ease, background-color 120ms ease;
+}
+.debug-actions .debug-label { grid-column: 1 / -1; white-space: normal; }
+.debug-actions .debug-label::before,
+.debug-actions .debug-label::after { display: none; }
+.debug-actions button > kbd { grid-row: 2; justify-self: center; }
+.debug-actions button:not([aria-pressed]) > kbd { grid-column: 1 / -1; }
+.debug-actions button[aria-pressed]::after {
+  content: "OFF";
+  grid-row: 2;
+  color: #8f97a2;
+  font: 500 9px/1 "Segoe UI", sans-serif;
+  letter-spacing: .04em;
+}
+.debug-actions button:not(:disabled):hover { background: rgb(200 215 230 / 5%); color: #fff; }
+.debug-actions button:not(:disabled):active { background: rgb(200 215 230 / 10%); }
+.debug-actions button.enabled,
+.debug-actions button.enabled:hover { border-bottom-color: #947b51; color: #edcf9e; }
+.debug-actions button.enabled::after { content: "● ON"; color: #edcf9e; }
+.debug-actions button:focus-visible { outline: 1px solid #e3d0ad; outline-offset: 2px; filter: none; }
+.debug-actions button:disabled { opacity: .4; cursor: default; }
+
+.debug-panel .social-panel {
+  gap: 8px;
+  margin-top: 22px;
+  padding: 0 0 8px;
+  border-top: 0;
 }
 
-.debug-actions button:hover,
-.debug-actions button:focus-visible {
-  border-color: #c0d3d7;
-  background: #25343c;
+.debug-panel .social-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 6px;
 }
 
-.debug-actions button:active {
-  background: #2a3139;
+.debug-panel .social-room {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--panel-muted);
+  font-size: 14px;
+  line-height: 1;
 }
 
-.debug-actions button.enabled {
-  border-color: #4f9cff;
-  background: #174a83;
+.debug-panel .social-login {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.debug-panel .social-login-hint {
+  color: var(--panel-muted);
+  font-size: 14px;
+}
+
+.debug-panel .social-login-buttons {
+  display: flex;
+  gap: 4px;
+}
+
+.debug-panel .oauth-button {
+  width: 30px;
+  min-height: 30px;
+  border: 0;
+  background: none;
+  color: rgb(255 255 255 / 72%);
+  transition: color 120ms ease, filter 120ms ease;
+}
+
+.debug-panel a.oauth-button:hover {
   color: #fff;
-  box-shadow: inset 0 0 0 1px rgb(143 199 255 / 26%), 0 0 0 1px rgb(79 156 255 / 24%);
+  filter: drop-shadow(0 0 5px rgb(255 255 255 / 75%));
 }
 
-.debug-actions button.enabled:hover,
-.debug-actions button.enabled:focus-visible {
-  border-color: #8fc7ff;
-  background: #205c9d;
+.debug-panel .oauth-button:disabled { opacity: 0.32; }
+
+.debug-panel .social-user {
+  color: var(--panel-text);
+  font-size: 15px;
+}
+
+.debug-panel .social-user button {
+  padding: 0;
+  color: var(--panel-muted);
+  font-size: 14px;
+  transition: color 120ms ease, filter 120ms ease;
+}
+
+.debug-panel .social-user button:hover { color: #fff; }
+
+/* Manual upload sits with the account actions and reads as plain menu text, not a box. */
+.debug-panel .social-user .social-upload {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--panel-muted);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 120ms ease, filter 120ms ease;
+}
+
+.debug-panel .social-user .social-upload:hover { color: #fff; }
+
+.debug-panel .social-user .social-upload input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: inherit;
+  opacity: 0;
+}
+
+/* The fallback picture is the knight's mask, so fit it inside the circle instead of cropping the horns. */
+.debug-panel .social-user img[data-avatar="default"],
+.debug-panel .social-run img[data-avatar="default"] {
+  padding: 2px;
+  background: rgb(255 255 255 / 6%);
+  object-fit: contain;
+}
+
+.debug-panel .social-status {
+  color: var(--panel-muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.debug-panel .social-runs {
+  gap: 0;
+  scrollbar-color: rgb(255 255 255 / 22%) transparent;
+  scrollbar-width: thin;
+}
+
+/* Leaderboard rows are plain lines; a selected run is marked by a lit diamond and brighter text. */
+.debug-panel .social-run {
+  border: 0;
+  background: none;
+  color: rgb(255 255 255 / 80%);
+  transition: color 120ms ease;
+}
+
+.debug-panel .social-run:hover,
+.debug-panel .social-run.is-selected {
+  border: 0;
+  background: none;
+  color: #fff;
+}
+
+.debug-panel .social-run input {
+  appearance: none;
+  justify-self: center;
+  width: 8px;
+  height: 8px;
+  margin: 0;
+  border: 1px solid var(--panel-muted);
+  background: none;
+  cursor: pointer;
+  transform: rotate(45deg);
+  transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
+}
+
+.debug-panel .social-run:hover input { border-color: #fff; }
+
+.debug-panel .social-run input:checked {
+  border-color: #fff;
+  background: #fff;
+  box-shadow: 0 0 6px rgb(255 255 255 / 80%);
+}
+
+.debug-panel .social-run input:focus-visible {
+  outline: none;
+  border-color: #fff;
+  box-shadow: 0 0 6px rgb(255 255 255 / 80%);
+}
+
+.debug-panel .social-rank {
+  color: var(--panel-muted);
+  font: 700 10px/1 var(--hk-title);
+}
+
+.debug-panel .social-run-user {
+  color: inherit;
+  font-size: 15px;
+  line-height: 1.1;
+}
+
+.debug-panel .social-run-user small {
+  color: var(--panel-muted);
+  font-size: 12px;
+}
+
+.debug-panel .social-run time {
+  color: inherit;
+  font-size: 15px;
+}
+
+.debug-panel .social-empty {
+  margin: 0;
+  padding: 8px 0;
+  color: var(--panel-muted);
+  font-size: 14px;
+  text-align: center;
 }
 
 @keyframes seal-pulse {
@@ -586,21 +946,17 @@ legend {
     transform: translateX(calc(100% - 42px));
   }
 
-  .panel-toggle {
+  .panel-toggle,
+  .debug-panel.collapsed .panel-toggle {
     right: auto;
     left: 7px;
   }
 
-  .practice-header {
-    min-height: 86px;
-    padding-top: 48px;
-  }
-
-  .live-timer { top: 0; right: 42px; width: min(164px, calc(100vw - 58px)); }
-  .timer-splits li { min-height: 22px; padding-inline: 6px; font-size: 10px; }
-  .timer-splits li time { min-width: 40px; }
-  .live-timer-clock { min-height: 42px; }
-  #timer-clock { font-size: 32px; }
+  .live-timer { top: 0; right: 42px; width: min(236px, calc(100vw - 58px)); }
+  .timer-splits li { padding-inline: 6px; font-size: 11px; }
+  .timer-splits li time { min-width: 44px; }
+  #timer-clock { font-size: 36px; }
+  #timer-real-clock { font-size: 33px; }
 
   .practice-stage:has(.debug-panel:not(.collapsed)) .game-host::after {
     content: "";
@@ -635,19 +991,416 @@ legend {
   border: 0;
 }
 
-.locale-picker {
-  grid-column: 2;
-  margin-top: 4px;
-}
 
-.locale-picker select {
+/* The podium folds out of the way: a quiet arrow opens the whole board, and turns back on itself. */
+.debug-panel .social-board-toggle {
+  justify-self: center;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 10px;
   width: 100%;
-  min-height: 30px;
-  padding: 4px 8px;
-  border: 1px solid #53666d;
-  border-radius: 3px;
-  background: #111a1f;
-  color: #eaf1f3;
-  font: 12px/1.2 "Segoe UI", "Microsoft YaHei", sans-serif;
+  padding: 7px 0 3px;
+  border: 0;
+  background: none;
+  color: rgb(255 255 255 / 74%);
+  /* The panel art runs right behind this row, so the arrow carries a faint halo. */
+  filter: drop-shadow(0 0 6px rgb(0 0 0 / 85%));
+  cursor: pointer;
+  transition: color 120ms ease, filter 120ms ease;
 }
 
+/* A filled caret instead of a line chevron: at 1x a hairline arrow dissolves into the art behind it. */
+.debug-panel .social-board-toggle .board-caret {
+  width: 10px;
+  height: 6px;
+  background: currentColor;
+  /* A clip-path triangle keeps its box centred, so turning it over does not shift it. */
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  transition: transform 180ms ease;
+}
+/* A hairline either side of the arrow reads as "there is more below". */
+.debug-panel .social-board-toggle::before,
+.debug-panel .social-board-toggle::after {
+  content: "";
+  justify-self: stretch;
+  height: 1px;
+  background: linear-gradient(90deg, rgb(255 255 255 / 0%), rgb(255 255 255 / 26%));
+}
+
+.debug-panel .social-board-toggle::after {
+  background: linear-gradient(270deg, rgb(255 255 255 / 0%), rgb(255 255 255 / 26%));
+}
+
+.debug-panel .social-board-toggle.is-expanded .board-caret { transform: rotate(180deg); }
+
+.debug-panel .social-board-toggle:hover { color: #fff; }
+
+.debug-panel .social-board-toggle:focus-visible {
+  outline: none;
+  color: #fff;
+  filter: drop-shadow(0 0 5px rgb(255 255 255 / 75%));
+}
+
+/* The heading stays a heading, but it also opens the window with the whole board. */
+.debug-panel .social-header h2 .social-heading {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+  transition: color 120ms ease, filter 120ms ease;
+}
+
+.debug-panel .social-header h2 .social-heading:hover { color: #fff; }
+
+.debug-panel .social-header h2 .social-heading:focus-visible {
+  outline: none;
+  color: #fff;
+  filter: drop-shadow(0 0 5px rgb(255 255 255 / 75%));
+}
+
+/* The leaderboard window: the game's own crest, divider and numerals, no flat boxes. */
+.board-modal {
+  /* The window is portalled to <body>, out of reach of the panel palette; carry it over. */
+  --panel-text: #f1f0ec;
+  --panel-muted: rgb(255 255 255 / 50%);
+  --panel-on: #f47f20;
+  position: fixed;
+  z-index: 30;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 28px;
+  font-family: var(--hk-text);
+}
+
+.board-scrim {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  background: radial-gradient(120% 90% at 50% 45%, rgb(4 5 7 / 82%) 0, rgb(0 0 0 / 95%) 100%);
+  backdrop-filter: blur(3px);
+  cursor: default;
+}
+
+.board-window {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: min(600px, 100%);
+  max-height: min(660px, 84vh);
+  padding: 26px 32px 16px;
+  color: var(--panel-text);
+  background:
+    radial-gradient(120% 60% at 50% 0, rgb(255 255 255 / 7%) 0, transparent 62%),
+    linear-gradient(180deg, #0e1013 0, #050608 62%, #040507 100%);
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 16%),
+    0 34px 90px rgb(0 0 0 / 88%),
+    inset 0 1px 0 rgb(255 255 255 / 10%);
+  animation: board-rise 200ms cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+@keyframes board-rise {
+  from { opacity: 0; transform: translateY(10px) scale(0.985); }
+}
+
+.board-head {
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  padding-bottom: 12px;
+}
+
+.board-crest {
+  width: 34px;
+  height: auto;
+  filter: drop-shadow(0 0 10px rgb(255 255 255 / 45%));
+}
+
+.board-head h2 {
+  margin: 0;
+  font: 700 15px/1 var(--hk-title);
+  letter-spacing: 0.2em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.board-room { color: var(--panel-muted); font-size: 13px; }
+
+.board-head::after {
+  content: "";
+  width: min(320px, 100%);
+  height: 12px;
+  margin-top: 4px;
+  background: url("/static/hk-ornate-divider.png") center / contain no-repeat;
+  opacity: 0.55;
+}
+
+.board-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  padding: 4px;
+  border: 0;
+  background: none;
+  color: var(--panel-muted);
+  cursor: pointer;
+  transition: color 120ms ease, filter 120ms ease;
+}
+
+.board-close:hover { color: #fff; }
+
+.board-close:focus-visible {
+  outline: none;
+  color: #fff;
+  filter: drop-shadow(0 0 5px rgb(255 255 255 / 75%));
+}
+
+.board-body {
+  overflow: auto;
+  scrollbar-color: rgb(255 255 255 / 22%) transparent;
+  scrollbar-width: thin;
+}
+
+.board-runs {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.board-runs li + li { border-top: 1px solid rgb(255 255 255 / 7%); }
+
+.board-run {
+  display: grid;
+  grid-template-columns: 18px 2.4em 26px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 6px;
+  border: 0;
+  background: none;
+  color: rgb(255 255 255 / 74%);
+  font: 15px/1.15 var(--hk-text);
+  text-align: left;
+  cursor: pointer;
+  transition: color 120ms ease;
+}
+
+.board-run:hover,
+.board-run.is-selected { color: #fff; }
+
+.board-run:focus-visible {
+  outline: none;
+  color: #fff;
+  filter: drop-shadow(0 0 5px rgb(255 255 255 / 70%));
+}
+
+.board-run img {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #1b2226;
+  object-fit: cover;
+}
+
+.board-run img[data-avatar="default"] {
+  padding: 2px;
+  background: rgb(255 255 255 / 8%);
+  object-fit: contain;
+}
+
+.board-rank {
+  color: rgb(255 255 255 / 42%);
+  font: 700 12px/1 var(--hk-title);
+  letter-spacing: 0.14em;
+  text-align: center;
+}
+
+.board-run[data-rank="1"] .board-rank,
+.board-run[data-rank="2"] .board-rank,
+.board-run[data-rank="3"] .board-rank { color: rgb(255 255 255 / 82%); }
+
+.board-run.is-selected .board-rank { color: var(--panel-on); }
+
+.board-name {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.board-name small { color: var(--panel-muted); font-size: 12px; }
+
+.board-run time { font-variant-numeric: tabular-nums; }
+
+.board-foot {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  padding-top: 12px;
+  color: var(--panel-muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.board-empty {
+  margin: 18px 0 26px;
+  color: var(--panel-muted);
+  font-size: 14px;
+  text-align: center;
+}
+
+@media (max-width: 720px) {
+  .board-modal { padding: 12px; }
+  .board-window { padding: 20px 16px 12px; max-height: 90vh; }
+  .board-run { grid-template-columns: 16px 2em 22px minmax(0, 1fr) auto; gap: 8px; font-size: 14px; }
+  .board-foot { font-size: 12px; }
+}
+/* The tick that marks a followed run, matching the diamonds in the panel. */
+.board-check {
+  justify-self: center;
+  width: 9px;
+  height: 9px;
+  border: 1px solid rgb(255 255 255 / 30%);
+  transform: rotate(45deg);
+  transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
+}
+
+.board-run:hover .board-check { border-color: #fff; }
+
+.board-check[data-checked="true"] {
+  border-color: #fff;
+  background: #f1f0ec;
+  box-shadow: 0 0 7px rgb(255 255 255 / 70%);
+}
+
+/* Shade strength: one slider, shown in the panel and again in the window. */
+.board-opacity {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: min(320px, 100%);
+  color: var(--panel-muted);
+  font-size: 12px;
+}
+
+.debug-panel .social-ghost-opacity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "label value" "slider slider";
+  align-items: center;
+  gap: 6px 8px;
+  padding: 6px 6px 8px;
+  color: var(--panel-muted);
+  font-size: 12px;
+}
+
+.debug-panel .social-ghost-opacity span:first-child { grid-area: label; }
+
+.debug-panel .social-ghost-opacity output { grid-area: value; }
+
+.debug-panel .social-ghost-opacity input { grid-area: slider; }
+
+.board-opacity output,
+.debug-panel .social-ghost-opacity output {
+  font-variant-numeric: tabular-nums;
+}
+
+.board-opacity input[type="range"],
+.debug-panel .social-ghost-opacity input[type="range"] {
+  appearance: none;
+  width: 100%;
+  height: 14px;
+  margin: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.board-opacity input[type="range"]::-webkit-slider-runnable-track,
+.debug-panel .social-ghost-opacity input[type="range"]::-webkit-slider-runnable-track {
+  height: 1px;
+  background: rgb(255 255 255 / 26%);
+}
+
+.board-opacity input[type="range"]::-webkit-slider-thumb,
+.debug-panel .social-ghost-opacity input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 9px;
+  height: 9px;
+  margin-top: -4px;
+  border: 0;
+  background: #f1f0ec;
+  transform: rotate(45deg);
+  box-shadow: 0 0 6px rgb(255 255 255 / 55%);
+}
+
+.board-opacity input[type="range"]:focus-visible {
+  outline: none;
+}
+
+.board-opacity input[type="range"]:focus-visible::-webkit-slider-thumb,
+.debug-panel .social-ghost-opacity input[type="range"]:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 8px rgb(255 255 255 / 95%);
+}
+
+/* Keyboard labels stay beside the action they control. */
+.debug-content kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 21px;
+  min-height: 16px;
+  padding: 1px 4px;
+  border: 1px solid rgb(190 201 213 / 25%);
+  border-bottom-width: 1px;
+  border-radius: 2px;
+  background: rgb(7 9 12 / 35%);
+  color: #c6cdd6;
+  font: 500 10px/1.2 "Segoe UI", sans-serif;
+  letter-spacing: .02em;
+  box-shadow: inset 0 1px rgb(255 255 255 / 4%);
+}
+.debug-content kbd[hidden] { display: none; }
+.marker-heading { display: flex; align-items: center; justify-content: center; gap: 9px; }
+.marker-slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin-top: 9px; }
+.marker-slots button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: 29px;
+  padding: 4px 5px;
+  border: 1px solid rgb(195 207 218 / 18%);
+  border-radius: 2px;
+  background: rgb(16 19 24 / 60%);
+  color: #88919c;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+.marker-slots button > kbd { min-width: 19px; padding-inline: 3px; }
+.marker-slots button:not(:disabled):hover { border-color: #74808e; background: #1b2028; }
+.marker-slots button[aria-pressed="true"] { border-color: #b49a6e; background: #2b251d; color: #eee3d0; box-shadow: inset 0 0 0 1px rgb(201 173 123 / 9%); }
+.marker-slots button[aria-pressed="true"] > kbd { color: #f2d7a8; border-color: #8f7854; }
+.marker-slots button[data-occupied="true"]::after { content: ""; position: absolute; top: 5px; right: 5px; width: 4px; height: 4px; border-radius: 50%; background: #dfc28e; }
+.marker-slots button[data-occupied="true"] .marker-location { color: #e7d6b9; }
+.marker-location { overflow: hidden; text-overflow: ellipsis; font: 10px/1.2 "Segoe UI", sans-serif; white-space: nowrap; }
+.marker-actions { display: flex; gap: 6px; margin-top: 6px; }
+.marker-actions button { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 5px; min-height: 29px; padding: 4px 7px; border: 1px solid rgb(195 207 218 / 23%); border-radius: 2px; background: rgb(19 22 28 / 45%); color: #dddfe3; font: 14px/1.2 var(--hk-text); cursor: pointer; transition: border-color 150ms ease, background-color 150ms ease; }
+.marker-actions button:not(:disabled):hover { border-color: #b49a6e; background: #29241d; }
+.marker-slots button:focus-visible,
+.marker-actions button:focus-visible { outline: 2px solid #e3d0ad; outline-offset: 3px; }
+.marker-slots button:disabled, .marker-actions button:disabled { opacity: .4; cursor: default; }
+.pause-hotkey { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 8px; padding: 0 7px; color: #a4aab3; font: 14px/1.2 var(--hk-text); }

@@ -1,15 +1,16 @@
 import "server-only";
 
-import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { resolve } from "node:path";
+import manifest from "../../runtime/unity-webgl/build-manifest.json";
 
 import { DEFAULT_UNITY_VERSION, UNITY_VERSIONS } from "@/lib/constants";
-import { r2PublicUrl, unityBuildDirectory } from "@/lib/config";
+import { r2PublicUrl } from "@/lib/config";
 
 type CatalogEntry = {
   directory?: string;
+  loader?: string;
   compression?: string;
   replayCaptureAvailable?: boolean;
+  r2Enabled?: boolean;
   files?: Partial<Record<"dataUrl" | "frameworkUrl" | "codeUrl", string>>;
 };
 
@@ -31,45 +32,35 @@ export type PracticeBuild = {
   productVersion?: string;
 };
 
-function buildCatalog(): Record<string, CatalogEntry> {
-  const path = resolve(unityBuildDirectory, "build-manifest.json");
-  if (!existsSync(path)) return {};
-  const parsed = JSON.parse(readFileSync(path, "utf8")) as { versions?: Record<string, CatalogEntry> };
-  return parsed.versions ?? {};
-}
 
 export function practiceBuildManifest(version: (typeof UNITY_VERSIONS)[number]): PracticeBuild {
-  const buildDirectory = resolve(unityBuildDirectory, version.directory);
-  const filesDirectory = resolve(buildDirectory, "Build");
+  const catalog: CatalogEntry = manifest.versions[version.id];
+  const directory = catalog.directory || version.directory;
   const result: PracticeBuild = { id: version.id, label: version.id, available: false };
-  if (!existsSync(resolve(buildDirectory, "index.html")) || !existsSync(filesDirectory)) {
-    return { ...result, error: `${version.id} 的运行包尚未生成` };
-  }
-  const loaderFiles = readdirSync(filesDirectory).filter((name) => name.endsWith(".loader.js"));
-  if (loaderFiles.length !== 1) return { ...result, error: `${version.id} 的 Unity 加载器数量不正确` };
-  const catalog = buildCatalog()[version.id] ?? {};
+  if (!catalog.loader || !r2PublicUrl) return { ...result, error: `The asset manifest for ${version.id} is incomplete` };
   const catalogFiles = catalog.files ?? {};
-  const buildName = loaderFiles[0].slice(0, -".loader.js".length);
+  const buildName = catalog.loader.slice(0, -".loader.js".length);
   const candidates = {
     dataUrl: catalogFiles.dataUrl || `${buildName}.data.br`,
     frameworkUrl: catalogFiles.frameworkUrl || `${buildName}.framework.js.br`,
     codeUrl: catalogFiles.codeUrl || `${buildName}.wasm.br`,
   };
   if (!candidates.dataUrl || !candidates.frameworkUrl || !candidates.codeUrl) {
-    return { ...result, error: `${version.id} 的大型文件清单不完整` };
+    return { ...result, error: `The large-file manifest for ${version.id} is incomplete` };
   }
-  const localRoot = `/unity-practice-builds/${version.directory}`;
-  const largeRoot = r2PublicUrl ? `${r2PublicUrl}${localRoot}` : localRoot;
+  const localRoot = `/unity-practice-builds/${directory}`;
+  const r2Enabled = true;
+  const largeRoot = r2Enabled ? `${r2PublicUrl}${localRoot}` : localRoot;
   return {
     ...result,
     available: true,
     replayCaptureAvailable: Boolean(catalog.replayCaptureAvailable),
-    loaderUrl: `${localRoot}/Build/${loaderFiles[0]}`,
+    loaderUrl: `${largeRoot}/Build/${catalog.loader}`,
     dataUrl: `${largeRoot}/Build/${candidates.dataUrl}`,
     frameworkUrl: `${largeRoot}/Build/${candidates.frameworkUrl}`,
     codeUrl: `${largeRoot}/Build/${candidates.codeUrl}`,
-    streamingAssetsUrl: `${localRoot}/StreamingAssets`,
-    r2Enabled: Boolean(r2PublicUrl),
+    streamingAssetsUrl: `${largeRoot}/StreamingAssets`,
+    r2Enabled,
     compression: catalog.compression || "brotli",
     companyName: "Team Cherry",
     productName: "Hollow Knight",

@@ -12,3 +12,17 @@ runtime/hero/*.png
 runtime/unity-webgl/**/Build/*.data*
 runtime/unity-webgl/**/Build/*.wasm*
 runtime/unity-webgl/**/Build/*.framework.js*
+
+.vercel
+.env*
+!.env.example
+
+# Browser sessions, logs and rebuildable assets never belong in the source repository.
+.playwright-cli/
+playwright-report/
+test-results/
+coverage/
+*.log
+*.bak
+*.tmp
+runtime/unity-webgl/*/

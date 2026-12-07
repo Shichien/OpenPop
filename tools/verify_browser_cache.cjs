@@ -1,2 +1,84 @@
-const fs=require('fs');const path=require('path');const{chromium}=require('playwright');
-(async()=>{const out=path.resolve('output/playwright/cache-refresh');fs.mkdirSync(out,{recursive:true});const browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader']});const ctx=await browser.newContext({viewport:{width:1280,height:720}});await ctx.addInitScript(()=>{localStorage.clear();localStorage.setItem('openpop-locale','zh-CN')});const page=await ctx.newPage();const cdp=await ctx.newCDPSession(page);await cdp.send('Network.enable');let phase=1;const records=new Map(),served=new Set();cdp.on('Network.requestServedFromCache',e=>served.add(e.requestId));cdp.on('Network.responseReceived',e=>{if(/\.(data|wasm|framework\.js)\.br(?:\?|$)/.test(e.response.url))records.set(e.requestId,{requestId:e.requestId,phase,url:e.response.url,status:e.response.status,fromDiskCache:Boolean(e.response.fromDiskCache),fromPrefetchCache:Boolean(e.response.fromPrefetchCache),cacheControl:e.response.headers['cache-control']||e.response.headers['Cache-Control']||''});});cdp.on('Network.loadingFinished',e=>{const r=records.get(e.requestId);if(r)r.encodedDataLength=e.encodedDataLength});async function waitReady(){await page.waitForFunction(()=>typeof window.render_game_to_text==='function'&&JSON.parse(window.render_game_to_text()).mode==='running',null,{timeout:120000});}await page.goto('http://127.0.0.1:8011/practice',{waitUntil:'domcontentloaded'});await waitReady();phase=2;await page.reload({waitUntil:'domcontentloaded'});await waitReady();const events=[...records.values()];for(const e of events)e.servedFromCache=served.has(e.requestId);const second=events.filter(e=>e.phase===2);const data=second.find(e=>e.url.includes('.data.br'));if(!second.length||!second.every(e=>e.cacheControl.includes('immutable'))||!data||!(data.fromDiskCache||data.servedFromCache||data.encodedDataLength===0))throw new Error(`large data cache not confirmed: ${JSON.stringify(second)}`);const summary={first:events.filter(e=>e.phase===1),second};fs.writeFileSync(path.join(out,'summary.json'),JSON.stringify(summary,null,2));console.log(JSON.stringify(summary,null,2));await browser.close()})().catch(e=>{console.error(e.stack||e);process.exit(1)});
+const fs = require('node:fs');
+const path = require('node:path');
+const { chromium } = require('playwright');
+const baseUrl = process.argv[2] || 'http://127.0.0.1:8011/';
+const version = process.argv[3] || '1.5.78.11833';
+const outputDir = path.resolve(process.argv[4] || 'output/playwright/cache-refresh');
+const assetPattern = /\.(data|wasm|framework\.js)\.br(?:\?|$)/;
+const assert = (condition, message) => { if (!condition) throw new Error(message); };
+
+async function main() {
+  fs.mkdirSync(outputDir, { recursive: true });
+  const profile = fs.mkdtempSync(path.join(outputDir, 'profile-'));
+  const summary = { baseUrl, version, phases: [] };
+  let context;
+  async function open() {
+    context = await chromium.launchPersistentContext(profile, {
+      ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
+        ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE }
+        : { channel: 'chrome' }),
+      headless: true, viewport: { width: 1280, height: 720 },
+      args: ['--use-gl=angle', '--use-angle=swiftshader'],
+    });
+    await context.addInitScript((id) => {
+      localStorage.setItem('hk-practice-version', id);
+      localStorage.setItem('hk-practice-version-revision', '2');
+    }, version);
+    return context.pages()[0] || await context.newPage();
+  }
+  async function measure(page, name, reload, disableHttpCache) {
+    const phase = { name, assets: [], workerDownloads: [], heroImages: [], buildRequests: 0 };
+    summary.phases.push(phase);
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Network.enable');
+    await cdp.send('Network.setCacheDisabled', { cacheDisabled: disableHttpCache });
+    cdp.on('Network.responseReceived', ({ response }) => {
+      if (assetPattern.test(response.url)) phase.assets.push({
+        url: response.url, status: response.status,
+        fromServiceWorker: Boolean(response.fromServiceWorker),
+        fromDiskCache: Boolean(response.fromDiskCache),
+      });
+    });
+    const onRequest = (request) => {
+      if (assetPattern.test(request.url()) && request.serviceWorker()) phase.workerDownloads.push(request.url());
+      if (/\/generated\/hero\/.*\.png/.test(request.url())) phase.heroImages.push(request.url());
+      if (new URL(request.url()).pathname === '/api/practice/builds') phase.buildRequests++;
+    };
+    context.on('request', onRequest);
+    const began = Date.now();
+    if (reload) await page.reload({ waitUntil: 'domcontentloaded' });
+    else await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => typeof window.render_game_to_text === 'function'
+      && JSON.parse(window.render_game_to_text()).mode === 'running', null, { timeout: 180000 });
+    phase.readyMs = Date.now() - began;
+    phase.state = await page.evaluate(() => JSON.parse(window.render_game_to_text()));
+    assert(phase.state.runningVersion === version, 'Wrong version loaded');
+    const urls = (await context.request.get(new URL('/api/practice/builds', baseUrl).href).then(r => r.json()))
+      .versions.find(b => b.id === version);
+    const expected = ['dataUrl', 'frameworkUrl', 'codeUrl'].map(k => new URL(urls[k], baseUrl).href);
+    await page.waitForFunction(async (expected) => {
+      const cache = await caches.open('openpop-unity-assets-v1');
+      return (await Promise.all(expected.map(url => cache.match(url)))).every(Boolean);
+    }, expected, { timeout: 60000, polling: 1000 });
+    context.off('request', onRequest);
+    await cdp.detach();
+    assert(phase.assets.length === 3, `Expected all three game assets: ${JSON.stringify(phase.assets)}`);
+    if (disableHttpCache) {
+      assert(phase.assets.every(asset => asset.fromServiceWorker), 'Game assets did not use the service worker');
+      assert(phase.workerDownloads.length === 0, `Game assets downloaded again: ${phase.workerDownloads}`);
+    }
+    console.log(JSON.stringify({ name, readyMs: phase.readyMs, workerDownloads: phase.workerDownloads.length, heroImages: phase.heroImages.length, buildRequests: phase.buildRequests }));
+  }
+  try {
+    let page = await open();
+    await measure(page, 'cold', false, false);
+    await measure(page, 'reload-without-http-cache', true, true);
+    await context.close();
+    page = await open();
+    await measure(page, 'browser-restart-without-http-cache', false, true);
+  } finally {
+    if (context) await context.close();
+    fs.writeFileSync(path.join(outputDir, 'summary.json'), JSON.stringify(summary, null, 2));
+  }
+}
+main().catch(error => { console.error(error.stack || error); process.exitCode = 1; });

@@ -1,3 +1,4 @@
+import { gzipSync } from "node:zlib";
 import { NextRequest } from "next/server";
 import { describe, expect, it } from "vitest";
 
@@ -55,6 +56,47 @@ describe("practice replay export", () => {
     }));
 
     expect(response.status).toBe(400);
-    await expect(response.json()).resolves.toMatchObject({ detail: "Replay 房间路线无效" });
+    await expect(response.json()).resolves.toMatchObject({ detail: "Invalid replay room route" });
   });
+
+  it("preserves the official split time instead of shortening it to the last sampled frame", async () => {
+    const response = await POST(request({
+      format: "original-practice-replay-v1", gameVersion: "1.5.12620",
+      sceneName: "White_Palace_20", entryFromScene: "White_Palace_19", exitToScene: "White_Palace_06",
+      totalTime: 12.345,
+      frames: [
+        { elapsed: 0, x: 281, y: 122, facingRight: true },
+        { elapsed: 12.333333333333334, x: 282, y: 122, facingRight: true },
+      ],
+    }));
+    const payload = await response.json();
+    expect(response.status).toBe(200);
+    expect(payload.totalTime).toBe(12.345);
+    const [room] = parseUpload(payload.filename, Buffer.from(payload.shareText));
+    expect(room.totalTime).toBeCloseTo(12.345, 4);
+  });
+
+  it("rejects a score shorter than its recording", async () => {
+    const response = await POST(request({
+      format: "original-practice-replay-v1", gameVersion: "1.5.12620",
+      sceneName: "White_Palace_18", entryFromScene: "White_Palace_06", exitToScene: "White_Palace_17",
+      totalTime: 1,
+      frames: [
+        { elapsed: 0, x: 1, y: 2, facingRight: true },
+        { elapsed: 2, x: 2, y: 2, facingRight: true },
+      ],
+    }));
+    expect(response.status).toBe(400);
+  });
+});
+
+it("accepts compressed browser recordings", async () => {
+  const body = { format: "original-practice-replay-v1", gameVersion: "1.5.12620",
+    sceneName: "White_Palace_18", entryFromScene: "White_Palace_06", exitToScene: "White_Palace_17", totalTime: 1,
+    frames: [{ elapsed: 0, x: 1, y: 2, facingRight: true }, { elapsed: 1, x: 2, y: 2, facingRight: true }] };
+  const response = await POST(new NextRequest("http://localhost/api/practice/replay/export", {
+    method: "POST", headers: { "Content-Type": "application/json", "Content-Encoding": "gzip" }, body: new Uint8Array(gzipSync(JSON.stringify(body))),
+  }));
+  expect(response.status).toBe(200);
+  expect((await response.json()).frameCount).toBe(2);
 });

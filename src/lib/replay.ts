@@ -213,7 +213,7 @@ export function decodeShareString(rawText: string): RecordedRoom[] {
     if (!chunk) return [];
     let payload: Buffer;
     try {
-      payload = inflateRawSync(Buffer.from(chunk, "base64"));
+      payload = inflateRawSync(Buffer.from(chunk, "base64"), { maxOutputLength: 32 * 1024 * 1024 });
     } catch (error) {
       throw new ReplayParseError(`Replay blob failed to inflate: ${String(error)}`);
     }
@@ -286,6 +286,9 @@ function encodeRoom(room: RecordedRoom): Buffer {
   const frameCount = room.frames.length;
   const xs = encodeSecondOrder(room.frames, true);
   const ys = encodeSecondOrder(room.frames, false);
+  if (xs.length > 0xffff || ys.length > 0xffff) {
+    throw new ReplayParseError("This recording exceeds the RTMC coordinate-data limit; export a shorter room recording");
+  }
   const facing = Buffer.alloc(Math.ceil(frameCount / 8));
   const clipTable: string[] = [];
   const clipIndices = Buffer.alloc(frameCount, 0xff);

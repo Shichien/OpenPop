@@ -1,4 +1,16 @@
+import { uploadReplayFile } from "./replay-transfer.js";
 "use strict";
+
+// When the replay save prompt opens the OAuth flow in a popup, the callback lands back on this page.
+// Tell the page that opened us the session is ready and get out of the way.
+if (window.opener && new URLSearchParams(window.location.search).get("login") === "success") {
+  try {
+    window.opener.postMessage({ type: "pop-login-complete" }, window.location.origin);
+  } catch {
+    // The opener went away; this window simply stays as a normal practice page.
+  }
+  window.close();
+}
 
 const gameHost = document.getElementById("game-host");
 const loadingScreen = document.getElementById("loading-screen");
@@ -21,6 +33,11 @@ const timerClock = document.getElementById("timer-clock");
 const timerToggle = document.getElementById("timer-toggle");
 const timerSplit = document.getElementById("timer-split");
 const timerReset = document.getElementById("timer-reset");
+const timerRealClock = document.getElementById("timer-real-clock");
+const timerAttempts = document.getElementById("timer-attempts");
+const timerSumBest = document.getElementById("timer-sum-best");
+const timerTotalPlaytime = document.getElementById("timer-total-playtime");
+const timerSuccessChance = document.getElementById("timer-success-chance");
 const timerRows = Array.from(document.querySelectorAll("#timer-splits li"));
 const replayGhostCanvas = document.getElementById("replay-ghost-canvas");
 const replayGhostContext = replayGhostCanvas.getContext("2d");
@@ -29,45 +46,66 @@ const replayGhostRun = document.getElementById("replay-ghost-run");
 const replayGhostOpacity = document.getElementById("replay-ghost-opacity");
 const replayGhostStatus = document.getElementById("replay-ghost-status");
 const replayExportPrompt = document.getElementById("replay-export-prompt");
-const replayExportRoom = document.getElementById("replay-export-room");
-const replayExportTime = document.getElementById("replay-export-time");
-const replayExportFrames = document.getElementById("replay-export-frames");
+const replayExportTitle = document.getElementById("replay-export-title");
 const replayExportDownload = document.getElementById("replay-export-download");
-const replayExportDismiss = document.getElementById("replay-export-dismiss");
 const replayExportError = document.getElementById("replay-export-error");
-const localeSelect = document.getElementById("locale-select");
-
-const MESSAGES = {
-  "zh-CN": {
-    title: "苦痛之路", language: "语言", checkingBuild: "正在检查官方运行包", launchFailed: "启动失败",
-    replayRecorded: "Replay 已记录", exportReplay: "导出 Replay", dismissReplay: "暂不导出",
-    roomPrefix: "房间",
-  },
-  en: {
-    title: "Path of Pain", language: "Language", checkingBuild: "Checking official game build", launchFailed: "Launch failed",
-    replayRecorded: "Replay captured", exportReplay: "Export Replay", dismissReplay: "Not now",
-    roomPrefix: "Room",
-  },
+const replayStepNodes = Array.from(replayExportPrompt.querySelectorAll("[data-replay-step]"));
+const replayLoginHint = document.getElementById("replay-login-hint");
+const replayLoginButtons = Array.from(replayExportPrompt.querySelectorAll('[data-replay-action="login"]'));
+const replaySaveForm = document.getElementById("replay-save-form");
+const replayPlayerName = document.getElementById("replay-player-name");
+const replaySaveName = document.getElementById("replay-save-name");
+// Hints the replay row changes while it runs; everything else is static markup.
+const TEXT = {
+  loginRequired: "Sign in to save",
+  loginUnavailable: "Sign-in is not set up on this site",
+  loginWaiting: "Finish signing in in the pop-up…",
+  loginTimeout: "Sign-in timed out. Try again",
+  popupBlocked: "Pop-up blocked. Allow pop-ups and try again",
+  signInWith: "Sign in with {name}",
+  providerOff: "{name} sign-in is not enabled",
+  nameRequired: "Enter a name first",
 };
 
 async function readJsonResponse(response, context) {
   const text = await response.text();
-  if (!text.trim()) throw new Error(`${context}: ${state.locale === "en" ? "the server returned an empty response" : "服务器返回了空响应"}`);
+  if (!text.trim()) throw new Error(`${context}: the server returned an empty response`);
   const contentType = response.headers.get("content-type") || "";
   if (!contentType.toLowerCase().includes("json")) {
-    throw new Error(`${context}: ${state.locale === "en" ? "the server returned non-JSON content" : "服务器返回了非 JSON 内容"}`);
+    throw new Error(`${context}: the server returned non-JSON content`);
   }
   try { return JSON.parse(text); }
-  catch { throw new Error(`${context}: ${state.locale === "en" ? "the server returned malformed JSON" : "服务器返回了损坏的 JSON"}`); }
+  catch { throw new Error(`${context}: the server returned malformed JSON`); }
 }
 
 const TIMER_SEGMENTS = [
-  { room: "White_Palace_18", name: "R1" },
-  { room: "White_Palace_17", name: "R2" },
-  { room: "White_Palace_19", name: "R3" },
-  { room: "White_Palace_20", name: "R4" },
+  { room: "White_Palace_18", name: "Normal Cycle" },
+  { room: "White_Palace_17", name: "TAS R2" },
+  { room: "White_Palace_19", name: "Tss" },
+  { room: "White_Palace_20", name: "WR Cycle" },
 ];
 const TIMER_ROOM_NAMES = new Set(TIMER_SEGMENTS.map((segment) => segment.room));
+const TIMER_STATS_KEY = "path-of-pain-timer-stats-v1";
+
+// Attempts, best segments and playtime shown by the LiveSplit-style timer; kept in this browser.
+function loadTimerStats() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(TIMER_STATS_KEY) || "null");
+    return {
+      attempts: Math.max(0, Number(stored?.attempts) || 0),
+      successes: Math.max(0, Number(stored?.successes) || 0),
+      totalPlaytimeMs: Math.max(0, Number(stored?.totalPlaytimeMs) || 0),
+      bestSegments: Array.isArray(stored?.bestSegments) ? stored.bestSegments : [],
+      lastRealElapsedMs: 0,
+      lastPhase: "waiting",
+      savePending: false,
+    };
+  } catch {
+    return { attempts: 0, successes: 0, totalPlaytimeMs: 0, bestSegments: [], lastRealElapsedMs: 0, lastPhase: "waiting", savePending: false };
+  }
+}
+
+const timerStats = loadTimerStats();
 
 const state = {
   builds: new Map(),
@@ -87,7 +125,7 @@ const state = {
     currentRoom: null,
     activeSplitIndex: 0,
     runtimePaused: true,
-    pauseReason: "等待官方入口",
+    pauseReason: "Waiting for the official entrance",
     eventSerial: 0,
     lastEvent: "",
   },
@@ -111,42 +149,88 @@ const state = {
     current: null,
     queue: [],
     exporting: false,
+    step: "choose",
+    loginPopup: null,
+    loginTimer: 0,
+    loginDeadline: 0,
+    loginChecking: false,
+    doneTimer: 0,
   },
-  locale: "zh-CN",
+  markersAvailable: false,
   markers: { selected: 1, slots: Array.from({ length: 9 }, (_, index) => ({ slot: index + 1, occupied: false })) },
 };
 
 const PRACTICE_ROOM_LABELS = new Map([
-  ["White_Palace_18", "第一房"],
-  ["White_Palace_17", "第二房"],
-  ["White_Palace_19", "第三房"],
-  ["White_Palace_20", "第四房"],
+  ["White_Palace_18", "Room 1"],
+  ["White_Palace_17", "Room 2"],
+  ["White_Palace_19", "Room 3"],
+  ["White_Palace_20", "Room 4"],
 ]);
+
+const REPLAY_LOGIN_POLL_MS = 1500;
+const REPLAY_LOGIN_TIMEOUT_MS = 10 * 60 * 1000; // the server's OAuth state cookie lives this long
+const REPLAY_DONE_CLOSE_MS = 4000;
+
+function showReplayError(error) {
+  replayExportError.textContent = error instanceof Error ? error.message : String(error);
+  replayExportError.hidden = false;
+}
+
+function clearReplayError() {
+  replayExportError.hidden = true;
+  replayExportError.textContent = "";
+}
+
+function setReplayBusy(busy) {
+  state.replayCapture.exporting = busy;
+  replayExportPrompt.setAttribute("aria-busy", String(busy));
+}
+
+function stopReplayLoginWatch() {
+  window.clearInterval(state.replayCapture.loginTimer);
+  state.replayCapture.loginTimer = 0;
+  state.replayCapture.loginPopup = null;
+}
+
+// Steps: choose (save or not) -> login (only when signed out) -> name -> done.
+function setReplayStep(step) {
+  state.replayCapture.step = step;
+  for (const node of replayStepNodes) node.hidden = node.dataset.replayStep !== step;
+  replayExportDownload.hidden = step !== "login" && step !== "name"; // "Export file instead" sits under those two
+  if (step !== "login") stopReplayLoginWatch();
+}
 
 function showNextReplayExport() {
   if (!state.replayCapture.current) {
     state.replayCapture.current = state.replayCapture.queue.shift() || null;
+    window.clearTimeout(state.replayCapture.doneTimer);
+    clearReplayError();
+    setReplayStep("choose");
   }
   const replay = state.replayCapture.current;
   replayExportPrompt.hidden = !replay;
-  replayExportError.hidden = true;
-  replayExportError.textContent = "";
   if (!replay) return;
-  replayExportRoom.textContent = `· ${PRACTICE_ROOM_LABELS.get(replay.sceneName) || replay.sceneName}`;
-  replayExportTime.textContent = `· ${formatTimer(Number(replay.totalTime) * 1000)}`;
-  replayExportFrames.textContent = `· ${String(replay.frames?.length || 0)}帧`;
+  const room = PRACTICE_ROOM_LABELS.get(replay.sceneName) || replay.sceneName;
+  replayExportTitle.textContent = `${room} · ${formatTimer(Number(replay.totalTime) * 1000)}`;
+  replayExportTitle.title = `${room} · ${formatTimer(Number(replay.totalTime) * 1000)} · ${replay.frames?.length || 0} frames`;
 }
 
 function queueReplayExport(replay) {
   if (!replay || !Array.isArray(replay.frames) || replay.frames.length < 2) return;
   state.replayCapture.queue.push(replay);
-  setPanelCollapsed(false);
+  liveTimer.hidden = false; // the prompt is the timer's last row
   showNextReplayExport();
+  if (!replayExportPrompt.hidden && !replayExportPrompt.getClientRects().length) {
+    console.error("Replay prompt was queued but is not visible", replay.sceneName);
+  }
 }
 
 function closeCurrentReplayExport() {
+  const hadFocus = replayExportPrompt.contains(document.activeElement);
   state.replayCapture.current = null;
   showNextReplayExport();
+  // Typing a name moved keyboard focus out of the game; hand it back once nothing is left to answer.
+  if (hadFocus && replayExportPrompt.hidden) focusRunner();
 }
 
 function downloadTextFile(filename, contents) {
@@ -158,32 +242,161 @@ function downloadTextFile(filename, contents) {
   window.setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
+async function encodeReplayForExport(replay) {
+  const response = await fetch("/api/practice/replay/export", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Content-Encoding": "gzip" },
+    body: await new Response(new Blob([JSON.stringify(replay)]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer(),
+  });
+  const payload = await readJsonResponse(response, "Replay export");
+  if (!response.ok) {
+    throw new Error(payload.detail || `Replay export failed: ${response.status}`);
+  }
+  return payload;
+}
+
 async function exportCurrentReplay() {
   const replay = state.replayCapture.current;
   if (!replay || state.replayCapture.exporting) return;
-  state.replayCapture.exporting = true;
-  replayExportDownload.disabled = true;
-  replayExportDismiss.disabled = true;
-  replayExportError.hidden = true;
+  setReplayBusy(true);
+  clearReplayError();
   try {
-    const response = await fetch("/api/practice/replay/export", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(replay),
-    });
-    const payload = await readJsonResponse(response, "Replay export");
-    if (!response.ok) {
-      throw new Error(payload.detail || `Replay 导出失败：${response.status}`);
-    }
+    const payload = await encodeReplayForExport(replay);
     downloadTextFile(payload.filename, `${payload.shareText}\n`);
     closeCurrentReplayExport();
   } catch (error) {
-    replayExportError.textContent = error instanceof Error ? error.message : String(error);
-    replayExportError.hidden = false;
+    showReplayError(error);
   } finally {
-    state.replayCapture.exporting = false;
-    replayExportDownload.disabled = false;
-    replayExportDismiss.disabled = false;
+    setReplayBusy(false);
+  }
+}
+
+async function fetchAccount() {
+  const response = await fetch("/api/auth/me", { credentials: "same-origin", cache: "no-store" });
+  const payload = await readJsonResponse(response, "Account");
+  if (!response.ok) {
+    throw new Error(payload.detail || `Could not read account status: ${response.status}`);
+  }
+  return payload;
+}
+
+function showReplayLoginStep(providers) {
+  let available = 0;
+  for (const button of replayLoginButtons) {
+    const enabled = Boolean(providers?.[button.dataset.provider]?.enabled);
+    if (enabled) available += 1;
+    button.disabled = !enabled;
+    const label = (enabled ? TEXT.signInWith : TEXT.providerOff).replace("{name}", button.dataset.providerName);
+    button.title = label;
+    button.setAttribute("aria-label", label);
+  }
+  replayLoginHint.textContent = available ? TEXT.loginRequired : TEXT.loginUnavailable;
+  setReplayStep("login");
+}
+
+function showReplayNameStep(user) {
+  replayPlayerName.value = String(user?.display_name || "").slice(0, replayPlayerName.maxLength);
+  setReplayStep("name");
+  replayPlayerName.focus();
+  replayPlayerName.select();
+}
+
+// "Save" was chosen: signed-in players go straight to the name field, everyone else signs in first.
+async function beginReplaySave() {
+  if (!state.replayCapture.current || state.replayCapture.exporting) return;
+  if (state.replayCapture.current.assisted) { showReplayError("Debug-assisted recordings can be exported, but cannot be submitted to the leaderboard"); return; }
+  setReplayBusy(true);
+  clearReplayError();
+  try {
+    const account = await fetchAccount();
+    if (account.user) showReplayNameStep(account.user);
+    else showReplayLoginStep(account.providers);
+  } catch (error) {
+    showReplayError(error);
+  } finally {
+    setReplayBusy(false);
+  }
+}
+
+// Sign-in runs in a popup so the game and the captured replay stay alive in this page. The popup
+// reference can be severed by the provider's pages, so the session is detected by asking the server.
+function startReplayLogin(provider) {
+  if (state.replayCapture.step !== "login") return;
+  clearReplayError();
+  const popup = window.open(`/auth/${encodeURIComponent(provider)}`, "pop-login", "popup=yes,width=520,height=720");
+  if (!popup) {
+    showReplayError(TEXT.popupBlocked);
+    return;
+  }
+  stopReplayLoginWatch();
+  state.replayCapture.loginPopup = popup;
+  state.replayCapture.loginDeadline = Date.now() + REPLAY_LOGIN_TIMEOUT_MS;
+  state.replayCapture.loginTimer = window.setInterval(checkReplayLogin, REPLAY_LOGIN_POLL_MS);
+  replayLoginHint.textContent = TEXT.loginWaiting;
+}
+
+async function checkReplayLogin() {
+  const capture = state.replayCapture;
+  if (capture.step !== "login" || !capture.loginTimer || capture.loginChecking) return;
+  capture.loginChecking = true;
+  try {
+    const account = await fetchAccount();
+    if (capture.step !== "login" || !capture.loginTimer) return;
+    if (account.user) {
+      try {
+        capture.loginPopup?.close();
+      } catch {
+        // Already closed or no longer ours to close.
+      }
+      clearReplayError();
+      window.dispatchEvent(new CustomEvent("practice-social-refresh"));
+      showReplayNameStep(account.user);
+    } else if (Date.now() > capture.loginDeadline) {
+      stopReplayLoginWatch();
+      replayLoginHint.textContent = TEXT.loginTimeout;
+    }
+  } catch (error) {
+    showReplayError(error); // keep waiting; the next poll clears this once the server answers
+  } finally {
+    capture.loginChecking = false;
+  }
+}
+
+async function submitReplaySave() {
+  const replay = state.replayCapture.current;
+  if (!replay || state.replayCapture.exporting || state.replayCapture.step !== "name") return;
+  const playerName = replayPlayerName.value.replace(/\s+/g, " ").trim();
+  if (!playerName) {
+    showReplayError(TEXT.nameRequired);
+    replayPlayerName.focus();
+    return;
+  }
+  setReplayBusy(true);
+  clearReplayError();
+  try {
+    // Same encoding and validation path as a manually uploaded export file.
+    const exported = await encodeReplayForExport(replay);
+    const response = await uploadReplayFile(new File([exported.shareText], exported.filename, { type: "text/plain" }), {
+      game_version: String(replay.gameVersion || ""), player_name: playerName, assisted: replay.assisted === true,
+    });
+    const payload = await readJsonResponse(response, "Replay save");
+    if (response.status === 401) {
+      // The session expired between the two steps: sign in again, the replay is still here.
+      showReplayLoginStep((await fetchAccount()).providers);
+      showReplayError(payload.detail || `Replay save failed: ${response.status}`);
+      return;
+    }
+    if (!response.ok) {
+      throw new Error(payload.detail || `Replay save failed: ${response.status}`);
+    }
+    replaySaveName.textContent = payload.user?.display_name || playerName;
+    setReplayStep("done");
+    window.dispatchEvent(new CustomEvent("practice-social-refresh"));
+    state.replayCapture.doneTimer = window.setTimeout(closeCurrentReplayExport, REPLAY_DONE_CLOSE_MS);
+  } catch (error) {
+    showReplayError(error);
+  } finally {
+    setReplayBusy(false);
   }
 }
 
@@ -217,19 +430,18 @@ function formatReplayRunTime(seconds) {
 async function loadReplayHeroManifest() {
   const response = await fetch("/api/hero-animation?game=hollow_knight", { cache: "no-store" });
   if (!response.ok) {
-    throw new Error(`官方人物动画读取失败：${response.status}`);
+    throw new Error(`Could not load the official character animation: ${response.status}`);
   }
   const payload = await readJsonResponse(response, "Hero animation manifest");
   if (!payload.hero?.clips || !payload.hero?.collections || !payload.hero?.atlases) {
-    throw new Error("官方人物动画清单不完整");
+    throw new Error("The official character animation manifest is incomplete");
   }
-  await Promise.all(Object.values(payload.hero.atlases).map(ensureReplayAtlasImage));
   state.replayGhost.manifest = payload.hero;
 }
 
 function replayRunLabel(run) {
-  const entry = run.entry_from_scene || "入口";
-  const exit = run.exit_to_scene || "出口";
+  const entry = run.entry_from_scene || "entry";
+  const exit = run.exit_to_scene || "exit";
   return `${run.player_name} · ${formatReplayRunTime(run.total_time)} · ${entry} → ${exit}`;
 }
 
@@ -262,20 +474,20 @@ async function loadReplayRoom(sceneName) {
   window.dispatchEvent(new CustomEvent("practice-room-change", { detail: { sceneName } }));
 
   if (!TIMER_ROOM_NAMES.has(sceneName)) {
-    replayGhostRun.innerHTML = '<option value="">进入苦痛之路后自动载入</option>';
-    setReplayGhostStatus(state.replayGhost.enabled ? "等待进入苦痛之路" : "显影已关闭");
+    replayGhostRun.innerHTML = '<option value="">Loads automatically inside the Path of Pain</option>';
+    setReplayGhostStatus(state.replayGhost.enabled ? "Waiting to enter the Path of Pain" : "Ghost off");
     return;
   }
 
-  replayGhostRun.innerHTML = '<option value="">正在读取当前房间回放</option>';
-  setReplayGhostStatus("正在读取当前房间回放");
+  replayGhostRun.innerHTML = '<option value="">Loading replays for this room</option>';
+  setReplayGhostStatus("Loading replays for this room");
 
   try {
     const response = await fetch(`/api/practice/replay?scene_name=${encodeURIComponent(sceneName)}`, {
       cache: "no-store",
     });
     if (!response.ok) {
-      throw new Error(`当前房间回放读取失败：${response.status}`);
+      throw new Error(`Could not load replays for this room: ${response.status}`);
     }
     const payload = await readJsonResponse(response, "Room replay");
     if (requestToken !== state.replayGhost.requestToken || state.replayGhost.roomName !== sceneName) {
@@ -284,8 +496,8 @@ async function loadReplayRoom(sceneName) {
     state.replayGhost.roomPayload = payload;
     const runs = Array.isArray(payload.runs) ? payload.runs : [];
     if (!runs.length) {
-      replayGhostRun.innerHTML = '<option value="">当前房间没有 Replay 数据</option>';
-      setReplayGhostStatus("当前房间没有可显影的 Replay");
+      replayGhostRun.innerHTML = '<option value="">No replay data for this room</option>';
+      setReplayGhostStatus("No replays to show for this room");
       return;
     }
     replayGhostRun.innerHTML = runs
@@ -293,10 +505,10 @@ async function loadReplayRoom(sceneName) {
       .join("");
     replayGhostRun.disabled = !state.replayGhost.enabled;
     selectReplayRun(0, true);
-    setReplayGhostStatus(`已载入 ${runs.length} 条回放`);
+    setReplayGhostStatus(`Replays loaded: ${runs.length}`);
   } catch (error) {
     if (requestToken !== state.replayGhost.requestToken) return;
-    replayGhostRun.innerHTML = '<option value="">回放读取失败</option>';
+    replayGhostRun.innerHTML = '<option value="">Could not load replays</option>';
     setReplayGhostStatus(error instanceof Error ? error.message : String(error));
   }
 }
@@ -335,7 +547,7 @@ function ensureReplayAtlasImage(atlas) {
         state.replayGhost.atlasImages.set(key, image);
         resolve(image);
       };
-      image.onerror = () => reject(new Error(`官方人物图集读取失败：${atlas.image_name || key}`));
+      image.onerror = () => reject(new Error(`Could not load the official character atlas: ${atlas.image_name || key}`));
       image.src = atlas.image_url;
     });
     state.replayGhost.atlasPromises.set(key, promise);
@@ -407,7 +619,7 @@ function renderReplayGhost(now) {
     return;
   }
   if (!ghost.manifest) {
-    setReplayGhostStatus("正在读取官方人物动画");
+    setReplayGhostStatus("Loading the official character animation");
     return;
   }
 
@@ -453,8 +665,8 @@ function renderReplayGhost(now) {
   if (rendered) {
     const failed = ghost.loadFailures.length;
     setReplayGhostStatus(failed
-      ? `${rendered} 条 Replay 同步播放，${failed} 条读取失败`
-      : `${rendered} 条 Replay 同步播放`);
+      ? `Replays playing: ${rendered}, failed: ${failed}`
+      : `Replays playing: ${rendered}`);
   }
 }
 
@@ -475,7 +687,53 @@ function currentComparison() {
   return "neutral";
 }
 
+function formatTimerHours(milliseconds) {
+  const hours = Math.floor(Math.max(0, milliseconds) / 3600000);
+  const minutes = Math.floor(milliseconds / 60000) % 60;
+  const seconds = Math.floor(milliseconds / 1000) % 60;
+  return `${hours}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+}
+
+function saveTimerStats() {
+  if (timerStats.savePending) return;
+  timerStats.savePending = true;
+  window.setTimeout(() => {
+    timerStats.savePending = false;
+    try {
+      localStorage.setItem(TIMER_STATS_KEY, JSON.stringify(timerStats));
+    } catch {
+      // A blocked storage API must not interrupt the official game timer.
+    }
+  }, 1000);
+}
+
+function updateTimerStats() {
+  const timer = state.timer;
+  const elapsedMs = Math.max(0, timer.realElapsedMs);
+  const phase = timer.phase;
+  if (phase === "running" && timerStats.lastPhase !== "running") {
+    timerStats.attempts += 1;
+  }
+  if (elapsedMs > timerStats.lastRealElapsedMs) {
+    timerStats.totalPlaytimeMs += elapsedMs - timerStats.lastRealElapsedMs;
+  }
+  if (phase === "finished" && timerStats.lastPhase !== "finished") {
+    timerStats.successes += 1;
+  }
+  timer.completedSplits.forEach((milliseconds, index) => {
+    const previous = timer.completedSplits[index - 1] || 0;
+    const segmentMs = Math.max(0, milliseconds - previous);
+    const best = Number(timerStats.bestSegments[index]);
+    if (segmentMs > 0 && (!best || segmentMs < best)) timerStats.bestSegments[index] = segmentMs;
+  });
+  const changed = elapsedMs !== timerStats.lastRealElapsedMs || phase !== timerStats.lastPhase;
+  timerStats.lastRealElapsedMs = elapsedMs;
+  timerStats.lastPhase = phase;
+  if (changed) saveTimerStats();
+}
+
 function renderTimer() {
+  updateTimerStats();
   const completed = state.timer.completedSplits.length;
   const displayState = state.timer.phase === "running" && timerIsPaused()
     ? "paused"
@@ -483,8 +741,14 @@ function renderTimer() {
   liveTimer.dataset.timerState = displayState;
   liveTimer.dataset.comparison = currentComparison();
   timerClock.textContent = formatTimer(state.timer.elapsedMs);
-  const realClock = document.getElementById("timer-real-clock");
-  if (realClock) realClock.textContent = `Real Time ${formatTimer(state.timer.realElapsedMs)}`;
+  timerRealClock.textContent = formatTimer(state.timer.realElapsedMs);
+  timerAttempts.textContent = String(timerStats.attempts);
+  timerTotalPlaytime.textContent = formatTimerHours(timerStats.totalPlaytimeMs);
+  timerSuccessChance.textContent = `${(timerStats.attempts ? timerStats.successes / timerStats.attempts * 100 : 0).toFixed(2)}%`;
+  const bestSegments = TIMER_SEGMENTS.map((_, index) => Number(timerStats.bestSegments[index]) || 0);
+  timerSumBest.textContent = bestSegments.every((value) => value > 0)
+    ? formatTimer(bestSegments.reduce((sum, value) => sum + value, 0))
+    : "\u2014";
   timerToggle.innerHTML = state.timer.phase === "running" ? "&#9208;" : "&#9654;";
   timerToggle.disabled = true;
   timerSplit.disabled = true;
@@ -497,7 +761,12 @@ function renderTimer() {
       state.timer.phase !== "finished" && index === Math.min(completed, TIMER_SEGMENTS.length - 1),
     );
     const timeLabel = row.querySelector("time");
-    timeLabel.textContent = actual == null ? "—" : formatTimer(actual);
+    if (actual != null) {
+      timeLabel.textContent = formatTimer(actual);
+    } else {
+      const best = Number(timerStats.bestSegments[index]);
+      timeLabel.textContent = best > 0 ? formatTimer(best) : "\u2014";
+    }
   });
 }
 
@@ -509,7 +778,7 @@ function resetPracticeTimer() {
   state.timer.currentRoom = null;
   state.timer.activeSplitIndex = 0;
   state.timer.runtimePaused = true;
-  state.timer.pauseReason = "等待官方入口";
+  state.timer.pauseReason = "Waiting for the official entrance";
   state.timer.eventSerial = 0;
   state.timer.lastEvent = "";
   state.practice = null;
@@ -519,9 +788,9 @@ function resetPracticeTimer() {
   state.replayGhost.elapsedMs = 0;
   state.replayGhost.lastFrameMs = performance.now();
   replayGhostRun.disabled = true;
-  replayGhostRun.innerHTML = '<option value="">等待进入房间</option>';
+  replayGhostRun.innerHTML = '<option value="">Waiting to enter a room</option>';
   clearReplayGhostCanvas();
-  setReplayGhostStatus(state.replayGhost.enabled ? "等待进入房间" : "显影已关闭");
+  setReplayGhostStatus(state.replayGhost.enabled ? "Waiting to enter a room" : "Ghost off");
   renderTimer();
 }
 
@@ -539,6 +808,8 @@ function completeTimerSegment() {
 }
 
 function applyPracticeState(practiceState) {
+  const noclipKey = document.querySelector("[data-noclip-hotkey]");
+  if (noclipKey) noclipKey.hidden = !practiceState.unifiedHotkeys;
   const previousRoom = state.timer.currentRoom;
   state.practice = practiceState;
   state.timer.currentRoom = practiceState.currentRoom;
@@ -564,7 +835,7 @@ function applyPracticeState(practiceState) {
     state.timer.lastEvent = String(officialTimer.lastEvent || "");
   } else {
     state.timer.runtimePaused = true;
-    state.timer.pauseReason = state.status === "running" ? "等待官方计时状态" : "运行包加载中";
+    state.timer.pauseReason = state.status === "running" ? "Waiting for the official timer state" : "Loading the game build";
   }
   renderTimer();
 }
@@ -642,7 +913,7 @@ function waitForRunnerMounted(frame) {
   return new Promise((resolve, reject) => {
     const timeoutId = window.setTimeout(() => {
       window.removeEventListener("message", handleMessage);
-      reject(new Error("旧版本的运行页面尚未准备好，已停止切换"));
+      reject(new Error("The previous version's runner is not ready; switch cancelled"));
     }, 10000);
 
     function handleMessage(event) {
@@ -668,7 +939,7 @@ async function waitForRunnerQuit(frame) {
   return new Promise((resolve, reject) => {
     const timeoutId = window.setTimeout(() => {
       window.removeEventListener("message", handleMessage);
-      reject(new Error("旧版本未能在 30 秒内完成退出，已停止切换"));
+      reject(new Error("The previous version did not quit within 30 seconds; switch cancelled"));
     }, 30000);
 
     function handleMessage(event) {
@@ -682,7 +953,7 @@ async function waitForRunnerQuit(frame) {
       } else if (event.data?.type === "practice-runner-quit-error") {
         window.clearTimeout(timeoutId);
         window.removeEventListener("message", handleMessage);
-        reject(new Error(event.data.message || "旧版本退出失败"));
+        reject(new Error(event.data.message || "The previous version failed to quit"));
       }
     }
 
@@ -716,23 +987,6 @@ function createRunner(version) {
   state.runningVersion = version;
 }
 
-function applyLocale(locale) {
-  state.locale = locale === "en" ? "en" : "zh-CN";
-  window.localStorage.setItem("openpop-locale", state.locale);
-  document.documentElement.lang = state.locale;
-  localeSelect.value = state.locale;
-  const messages = MESSAGES[state.locale];
-  for (const node of document.querySelectorAll("[data-i18n]")) {
-    const value = messages[node.dataset.i18n];
-    if (value) node.textContent = value;
-  }
-  for (const button of debugButtons) button.textContent = state.locale === "en" ? button.dataset.labelEn : button.dataset.labelZh;
-  window.dispatchEvent(new CustomEvent("practice-locale-change", { detail: { locale: state.locale } }));
-}
-
-localeSelect.addEventListener("change", () => applyLocale(localeSelect.value));
-applyLocale(window.localStorage.getItem("openpop-locale") || (navigator.language.toLowerCase().startsWith("zh") ? "zh-CN" : "en"));
-
 async function switchVersion(version) {
   if (state.switching || version === state.runningVersion) {
     return;
@@ -743,7 +997,7 @@ async function switchVersion(version) {
   window.localStorage.setItem("hk-practice-version", version);
   window.localStorage.setItem("hk-practice-version-revision", "2");
   if (!build?.available) {
-    showError(build?.error || `${version} 的官方运行包不可用`);
+    showError(build?.error || `The official build for ${version} is unavailable`);
     return;
   }
 
@@ -754,10 +1008,10 @@ async function switchVersion(version) {
 
   try {
     if (state.frame) {
-      setLoading("正在退出当前版本", "等待 Unity 释放画布、输入和内存", 0);
+      setLoading("Closing the current version", "Waiting for Unity to release the canvas, input and memory", 0);
       await destroyCurrentRunner();
     }
-    setLoading(`正在载入 ${version}`, "使用该版本的官方程序集与场景", 0);
+    setLoading(`Loading ${version}`, "Using this version's official assemblies and scenes", 0);
     createRunner(version);
   } catch (error) {
     showError(error instanceof Error ? error.message : String(error));
@@ -778,10 +1032,17 @@ function handleRunnerMessage(event) {
     return;
   }
   if (message.type === "practice-runner-mounted") {
+    state.frame.contentWindow.postMessage({
+      type: "practice-runner-build",
+      version: message.version,
+      build: state.builds.get(message.version),
+    }, window.location.origin);
     state.frame.dataset.mounted = "true";
     resetDebugButtonStates();
+    state.markersAvailable = false;
+    renderMarkerSlots();
   } else if (message.type === "practice-runner-progress") {
-    setLoading(`正在载入 ${message.version}`, "使用该版本的官方程序集与场景", Number(message.progress) || 0);
+    setLoading(`Loading ${message.version}`, "Using this version's official assemblies and scenes", Number(message.progress) || 0);
   } else if (message.type === "practice-runner-ready") {
     setReady(message.version);
     focusRunner();
@@ -791,8 +1052,10 @@ function handleRunnerMessage(event) {
     setDebugButtonState(String(message.method || ""), Boolean(message.enabled));
   } else if (message.type === "practice-runner-marker-state") {
     state.markers = { selected: Number(message.selected) || 1, slots: Array.isArray(message.slots) ? message.slots : [] };
+    state.markersAvailable = true;
+    renderMarkerSlots();
     } else if (message.type === "practice-runner-recovery") {
-    setLoading(state.locale === "en" ? "Returning to the start bench" : "正在返回出生点长椅", message.room || "", 0.9);
+    setLoading("Returning to the start bench", message.room || "", 0.9);
   } else if (message.type === "practice-runner-replay-complete") {
     queueReplayExport(message.replay);
   } else if (message.type === "practice-runner-timer-command") {
@@ -800,8 +1063,29 @@ function handleRunnerMessage(event) {
       resetPracticeTimer();
     }
   } else if (message.type === "practice-runner-error") {
-    showError(message.message || `${message.version} 启动失败`);
+    showError(message.message || `${message.version} failed to start`);
   }
+}
+
+function renderMarkerSlots() {
+  for (const button of document.querySelectorAll("[data-marker-slot]")) {
+    const slot = Number(button.dataset.markerSlot);
+    const marker = state.markers.slots.find((entry) => entry.slot === slot);
+    button.disabled = !state.markersAvailable;
+    button.setAttribute("aria-pressed", String(slot === state.markers.selected));
+    button.dataset.occupied = String(Boolean(marker?.occupied));
+    const room = marker?.occupied ? (PRACTICE_ROOM_LABELS.get(marker.scene) || "Start") : "Empty";
+    button.querySelector(".marker-location").textContent = room;
+    button.title = marker?.occupied ? "Slot " + slot + ": " + room + " (" + marker.x.toFixed(1) + ", " + marker.y.toFixed(1) + ")" : "Slot " + slot + ": empty";
+  }
+  for (const button of document.querySelectorAll("[data-marker-control]")) {
+    const selected = state.markers.slots.find((entry) => entry.slot === state.markers.selected);
+    button.disabled = !state.markersAvailable || (button.dataset.debugMethod === "ReturnToSelectedPracticeReturnPoint" && !selected?.occupied);
+  }
+}
+
+for (const button of document.querySelectorAll("[data-marker-slot]")) {
+  button.addEventListener("click", () => sendDebugCommand("HandlePracticeSlotCommand", "select:" + button.dataset.markerSlot));
 }
 
 function sendDebugCommand(method, argument = "") {
@@ -812,25 +1096,37 @@ function sendDebugCommand(method, argument = "") {
     { type: "practice-debug-command", method, argument },
     window.location.origin,
   );
-  if (statefulDebugMethods.has(method)) {
-    setDebugButtonState(method, !state.debugFlags.get(method));
-  }
+  focusRunner();
   return true;
+}
+
+let replayHeroManifestPromise;
+
+function ensureReplayHeroManifest() {
+  if (!replayHeroManifestPromise) replayHeroManifestPromise = loadReplayHeroManifest();
+  return replayHeroManifestPromise;
 }
 
 async function ensureUnityAssetCache() {
   if (!("serviceWorker" in navigator)) return false;
   await navigator.serviceWorker.register("/unity-cache-sw.js", { scope: "/" });
   await navigator.serviceWorker.ready;
+  if (!navigator.serviceWorker.controller) {
+    await new Promise((resolve) => {
+      navigator.serviceWorker.addEventListener("controllerchange", resolve, { once: true });
+    });
+  }
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => false);
   return true;
 }
 
 async function initialize() {
-  await ensureUnityAssetCache();
-  const response = await fetch("/api/practice/builds", { cache: "no-store" });
+  const [, response] = await Promise.all([
+    ensureUnityAssetCache(),
+    fetch("/api/practice/builds", { cache: "no-store" }),
+  ]);
   if (!response.ok) {
-    throw new Error(`版本清单读取失败：${response.status}`);
+    throw new Error(`Could not load the version list: ${response.status}`);
   }
   const manifest = await readJsonResponse(response, "Build manifest");
   for (const build of manifest.versions || []) {
@@ -864,8 +1160,7 @@ for (const input of versionInputs) {
 function setPanelCollapsed(collapsed) {
   debugPanel.classList.toggle("collapsed", collapsed);
   panelToggle.setAttribute("aria-expanded", String(!collapsed));
-  panelToggle.title = collapsed ? "展开 Debug 面板" : "收起 Debug 面板";
-  panelToggle.querySelector("span").textContent = collapsed ? ">" : "<";
+  panelToggle.title = collapsed ? "Expand debug panel" : "Collapse debug panel";
 }
 
 panelToggle.addEventListener("click", () => {
@@ -886,6 +1181,10 @@ timerReset.addEventListener("click", () => {
 });
 
 window.addEventListener("keydown", (event) => {
+  const target = event.target;
+  if (target instanceof Element && (target.closest("input, textarea, select") || target.isContentEditable)) return;
+  const handleKey = state.frame?.contentWindow?.OriginalPracticeHandleKeyDown;
+  if (typeof handleKey === "function") { handleKey(event); return; }
   if (event.code !== "F5" && event.code !== "F6") return;
   event.preventDefault();
   if (event.code === "F5") requestOfficialTimerReset();
@@ -903,12 +1202,15 @@ replayGhostToggle.addEventListener("change", () => {
   state.replayGhost.lastFrameMs = performance.now();
   if (!state.replayGhost.enabled) {
     clearReplayGhostCanvas();
-    setReplayGhostStatus("显影已关闭");
+    setReplayGhostStatus("Ghost off");
   } else if (state.practice?.currentRoom) {
-    setReplayGhostStatus(state.replayGhost.selectedRun ? "显影已开启" : "正在读取当前房间回放");
+    ensureReplayHeroManifest().catch((error) => {
+      setReplayGhostStatus(error instanceof Error ? error.message : String(error));
+    });
+    setReplayGhostStatus(state.replayGhost.selectedRun ? "Ghost on" : "Loading replays for this room");
     if (!state.replayGhost.roomPayload) loadReplayRoom(state.practice.currentRoom);
   } else {
-    setReplayGhostStatus("等待进入苦痛之路");
+    setReplayGhostStatus("Waiting to enter the Path of Pain");
   }
 });
 
@@ -919,6 +1221,22 @@ window.addEventListener("practice-replay-selection-change", async (event) => {
   const selections = Array.isArray(detail.selected) ? detail.selected.slice(0, 8) : [];
   socialSelectionToken += 1;
   const token = socialSelectionToken;
+  // A strength-only change (the slider) sends the same runs again: retune the shades that are
+  // already running and leave their clock alone, instead of reloading and starting the race over.
+  const sameRuns = selections.length > 0
+    && selections.length === state.replayGhost.selectedRuns.size
+    && selections.every((selection) => state.replayGhost.selectedRuns.has(String(selection.runId || "")));
+  if (sameRuns) {
+    for (const selection of selections) {
+      const entry = state.replayGhost.selectedRuns.get(String(selection.runId || ""));
+      const strength = Number(selection.opacity);
+      if (Number.isFinite(strength)) entry.opacity = Math.max(0.2, Math.min(0.85, strength));
+      if (selection.color) entry.color = String(selection.color);
+    }
+    state.replayGhost.enabled = true;
+    setReplayGhostStatus(`Replays loaded: ${state.replayGhost.selectedRuns.size}`);
+    return;
+  }
   state.replayGhost.enabled = selections.length > 0;
   state.replayGhost.selectedRun = null;
   state.replayGhost.selectedRuns = new Map();
@@ -927,9 +1245,16 @@ window.addEventListener("practice-replay-selection-change", async (event) => {
   state.replayGhost.lastFrameMs = performance.now();
   if (!selections.length) {
     clearReplayGhostCanvas();
-    setReplayGhostStatus("显影已关闭");
+    setReplayGhostStatus("Ghost off");
     return;
   }
+  try {
+    await ensureReplayHeroManifest();
+  } catch (error) {
+    setReplayGhostStatus(error instanceof Error ? error.message : String(error));
+    return;
+  }
+  if (token !== socialSelectionToken) return;
   if (state.replayGhost.roomName !== sceneName || !state.replayGhost.roomPayload) {
     await loadReplayRoom(sceneName);
   }
@@ -937,22 +1262,28 @@ window.addEventListener("practice-replay-selection-change", async (event) => {
   if (!state.replayGhost.roomPayload) {
     state.replayGhost.loadFailures = selections.map((selection) => ({
       runId: String(selection.runId || ""),
-      message: "当前房间基础数据读取失败",
+      message: "Could not load this room's base data",
     }));
-    setReplayGhostStatus("当前房间基础数据读取失败");
+    setReplayGhostStatus("Could not load this room's base data");
     return;
   }
   state.replayGhost.selectedRun = null;
   state.replayGhost.selectedRuns = new Map();
-  setReplayGhostStatus(`正在载入 ${selections.length} 条 Replay`);
+  setReplayGhostStatus(`Loading replays: ${selections.length}`);
   const results = await Promise.all(selections.map(async (selection) => {
     const runId = String(selection.runId || "");
     try {
       const response = await fetch(`/api/social/replays/${encodeURIComponent(String(selection.runId))}`, { cache: "no-store" });
       const payload = await readJsonResponse(response, "Build manifest");
-      if (!response.ok) throw new Error(payload.detail || `Replay 读取失败：${response.status}`);
+      if (!response.ok) throw new Error(payload.detail || `Could not load the replay: ${response.status}`);
       const replay = payload.replay;
-      if (replay?.scene_name !== sceneName) throw new Error("Replay 房间与当前场景不一致");
+      if (replay?.scene_name !== sceneName) throw new Error("The replay's room does not match the current scene");
+      const atlases = new Map();
+      for (const frame of replay.frame_states || []) {
+        const heroFrame = replayHeroFrame(frame);
+        if (heroFrame) atlases.set(heroFrame.atlas.texture_id, heroFrame.atlas);
+      }
+      await Promise.all([...atlases.values()].map(ensureReplayAtlasImage));
       return {
         runId,
         entry: {
@@ -976,13 +1307,13 @@ window.addEventListener("practice-replay-selection-change", async (event) => {
     .map((result) => ({ runId: result.runId, message: result.error }));
   const failed = state.replayGhost.loadFailures.length;
   setReplayGhostStatus(failed
-    ? `${loaded.length} 条 Replay 已载入，${failed} 条读取失败`
-    : `${loaded.length} 条 Replay 已载入`);
+    ? `Replays loaded: ${loaded.length}, failed: ${failed}`
+    : `Replays loaded: ${loaded.length}`);
 });
 
 replayGhostRun.addEventListener("change", () => {
   selectReplayRun(replayGhostRun.value, true);
-  if (state.replayGhost.enabled) setReplayGhostStatus("显影已开启");
+  if (state.replayGhost.enabled) setReplayGhostStatus("Ghost on");
 });
 
 replayGhostOpacity.addEventListener("input", () => {
@@ -993,11 +1324,31 @@ for (const button of debugButtons) {
   button.addEventListener("click", () => sendDebugCommand(button.dataset.debugMethod));
 }
 
-// Keep the export choice active even if Unity temporarily replaces focusable DOM around the overlay.
+// Delegated so the choices keep working even if Unity temporarily replaces focusable DOM around the overlay.
 document.addEventListener("click", (event) => {
-  const target = event.target instanceof Element ? event.target.closest("#replay-export-download, #replay-export-dismiss") : null;
-  if (target === replayExportDownload) exportCurrentReplay();
-  if (target === replayExportDismiss) closeCurrentReplayExport();
+  const target = event.target instanceof Element ? event.target.closest("#replay-export-prompt [data-replay-action]") : null;
+  if (!target || state.replayCapture.exporting) return;
+  const action = target.dataset.replayAction;
+  if (action === "save") beginReplaySave();
+  else if (action === "login") startReplayLogin(target.dataset.provider); // must stay synchronous for window.open
+  else if (action === "download") exportCurrentReplay();
+  else if (action === "dismiss" || action === "close") closeCurrentReplayExport();
+  else if (action === "back") {
+    clearReplayError();
+    setReplayStep("choose");
+  }
+});
+
+replaySaveForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  submitReplaySave();
+});
+
+// Sent by the sign-in popup when it lands back on this site (see the top of this file).
+window.addEventListener("message", (event) => {
+  if (event.origin !== window.location.origin || event.data?.type !== "pop-login-complete") return;
+  window.dispatchEvent(new CustomEvent("practice-social-refresh"));
+  checkReplayLogin();
 });
 
 if (window.matchMedia("(max-width: 720px)").matches) {
@@ -1017,7 +1368,7 @@ window.render_game_to_text = () => JSON.stringify({
   runningVersion: state.runningVersion,
   switching: state.switching,
   progress: state.progress,
-  locale: state.locale,
+  locale: "en",
   markers: state.markers,
   practice: state.practice
     ? {
@@ -1040,7 +1391,7 @@ window.render_game_to_text = () => JSON.stringify({
     pauseReason: state.timer.pauseReason,
     eventSerial: state.timer.eventSerial,
     lastEvent: state.timer.lastEvent,
-    finishSignal: "官方 PlayerData.newDataBindingSeal",
+    finishSignal: "Official PlayerData.newDataBindingSeal",
     splits: TIMER_SEGMENTS.map((segment, index) => ({
       name: segment.name,
       room: segment.room,
@@ -1100,9 +1451,3 @@ window.requestAnimationFrame(timerFrame);
 initialize().catch((error) => {
   showError(error instanceof Error ? error.message : String(error));
 });
-
-loadReplayHeroManifest().catch((error) => {
-  setReplayGhostStatus(error instanceof Error ? error.message : String(error));
-});
-
-

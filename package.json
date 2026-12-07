@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=22.18.0"
   },
   "scripts": {
     "dev": "next dev",
@@ -15,11 +15,16 @@
     "check": "npm run typecheck && npm run test && npm run build",
     "verify:site:12620": "node tools/verify_site.cjs http://127.0.0.1:8011/ 1.5.12620 output/playwright/site-1.5.12620",
     "verify:site:1578": "node tools/verify_site.cjs http://127.0.0.1:8011/ 1.5.78.11833 output/playwright/site-1.5.78.11833",
-    "verify:package:12620": "node tools/verify_package.cjs runtime/unity-webgl/practice-1.5.12620-live-timer-v57-formal output/playwright/package-1.5.12620",
-    "verify:package:1578": "node tools/verify_package.cjs runtime/unity-webgl/practice-1.5.78.11833 output/playwright/package-1.5.78.11833"
+    "db:init": "node --experimental-strip-types --env-file-if-exists=.env tools/database.mjs init",
+    "db:check": "node --experimental-strip-types --env-file-if-exists=.env tools/database.mjs check",
+    "db:export": "node --experimental-strip-types --env-file-if-exists=.env tools/export-database.mjs",
+    "db:import": "node --experimental-strip-types --env-file-if-exists=.env tools/import-database.mjs",
+    "db:verify": "node --experimental-strip-types --env-file-if-exists=.env tools/import-database.mjs --verify"
   },
   "dependencies": {
-    "better-sqlite3": "13.0.3",
+    "@aws-sdk/client-s3": "^3.1185.0",
+    "@aws-sdk/s3-request-presigner": "^3.1185.0",
+    "@libsql/client": "0.18.0",
     "jose": "6.2.9",
     "lucide-react": "1.31.0",
     "next": "16.4.6",
@@ -30,7 +35,6 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@types/better-sqlite3": "7.6.13",
     "@types/node": "24.10.1",
     "@types/react": "19.2.8",
     "@types/react-dom": "19.2.3",

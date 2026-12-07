@@ -1,5 +1,8 @@
 param(
     [Parameter(Mandatory = $true)]
+    [string]$BuildDirectory,
+
+    [Parameter(Mandatory = $true)]
     [string]$AccountId,
 
     [Parameter(Mandatory = $true)]
@@ -11,7 +14,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
-$buildRoot = (Resolve-Path -LiteralPath (Join-Path $root 'runtime\unity-webgl')).Path
+$buildRoot = (Resolve-Path -LiteralPath $BuildDirectory).Path
 $endpoint = "https://$AccountId.r2.cloudflarestorage.com"
 $publicRoot = $PublicUrl.TrimEnd('/')
 $immutableCache = 'public, max-age=31536000, immutable'

@@ -25,12 +25,19 @@ async function cacheUnityAsset(request, event) {
     if (completed) return completed;
   }
 
-  const response = await fetch(request);
-  if (!response.ok) return response;
-  const fill = cache.put(request, response.clone()).finally(() => fills.delete(key));
+  // Cross-origin script tags use no-cors by default. Fetch public game assets
+  // with CORS so their success status can be checked before caching them.
+  const download = new URL(request.url).origin === self.location.origin
+    ? request
+    : new Request(request, { mode: "cors", credentials: "omit" });
+  const pending = fetch(download);
+  // Track the whole download before waiting for headers, preventing duplicate fills.
+  const fill = pending.then((response) => {
+    if (response.ok) return cache.put(request, response.clone());
+  }).finally(() => fills.delete(key));
   fills.set(key, fill);
   event.waitUntil(fill);
-  return response;
+  return pending;
 }
 
 self.addEventListener("fetch", (event) => {

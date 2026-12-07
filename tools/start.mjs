@@ -27,6 +27,7 @@ const child = spawn(process.execPath, [server], {
   cwd: root,
   env: {
     ...process.env,
+    POP_PROJECT_ROOT: root,
     HOSTNAME: values.hostname,
     PORT: values.port,
   },
