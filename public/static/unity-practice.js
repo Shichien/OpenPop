@@ -1,3 +1,4 @@
+import { dispatchPracticeKey, renderPracticeBindings } from "./practice-keybindings.js";
 import { uploadReplayFile } from "./replay-transfer.js";
 "use strict";
 
@@ -19,8 +20,6 @@ const loadingDetail = document.getElementById("loading-detail");
 const progressFill = document.getElementById("progress-fill");
 const errorScreen = document.getElementById("error-screen");
 const errorMessage = document.getElementById("error-message");
-const debugPanel = document.getElementById("debug-panel");
-const panelToggle = document.getElementById("panel-toggle");
 const versionInputs = Array.from(document.querySelectorAll('input[name="game-version"]'));
 const debugButtons = Array.from(document.querySelectorAll("[data-debug-method]"));
 const statefulDebugMethods = new Set([
@@ -148,6 +147,7 @@ const state = {
   replayCapture: {
     current: null,
     queue: [],
+    latestByRoom: new Map(),
     exporting: false,
     step: "choose",
     loginPopup: null,
@@ -184,6 +184,9 @@ function clearReplayError() {
 function setReplayBusy(busy) {
   state.replayCapture.exporting = busy;
   replayExportPrompt.setAttribute("aria-busy", String(busy));
+  for (const [index, row] of timerRows.entries()) {
+    row.querySelector("[data-replay-room-export]").disabled = busy || !state.replayCapture.latestByRoom.has(TIMER_SEGMENTS[index].room);
+  }
 }
 
 function stopReplayLoginWatch() {
@@ -217,6 +220,15 @@ function showNextReplayExport() {
 
 function queueReplayExport(replay) {
   if (!replay || !Array.isArray(replay.frames) || replay.frames.length < 2) return;
+  state.replayCapture.latestByRoom.set(replay.sceneName, replay);
+  const index = TIMER_SEGMENTS.findIndex(segment => segment.room === replay.sceneName);
+  if (index >= 0) {
+    const button = timerRows[index].querySelector("[data-replay-room-export]");
+    button.disabled = state.replayCapture.exporting;
+    button.title = `Export ${PRACTICE_ROOM_LABELS.get(replay.sceneName)} · ${formatTimer(Number(replay.totalTime) * 1000)}`;
+    button.removeAttribute("data-export-error");
+    button.querySelector("output").textContent = "";
+  }
   state.replayCapture.queue.push(replay);
   liveTimer.hidden = false; // the prompt is the timer's last row
   showNextReplayExport();
@@ -233,8 +245,8 @@ function closeCurrentReplayExport() {
   if (hadFocus && replayExportPrompt.hidden) focusRunner();
 }
 
-function downloadTextFile(filename, contents) {
-  const url = URL.createObjectURL(new Blob([contents], { type: "text/plain;charset=utf-8" }));
+function downloadReplayFile(filename, replay) {
+  const url = URL.createObjectURL(new Blob([`${JSON.stringify(replay)}\n`], { type: "application/json;charset=utf-8" }));
   const link = document.createElement("a");
   link.href = url;
   link.download = filename;
@@ -246,7 +258,10 @@ async function encodeReplayForExport(replay) {
   const response = await fetch("/api/practice/replay/export", {
     method: "POST",
     headers: { "Content-Type": "application/json", "Content-Encoding": "gzip" },
-    body: await new Response(new Blob([JSON.stringify(replay)]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer(),
+    body: await new Response(new Blob([JSON.stringify({
+      ...replay,
+      playerName: replay === state.replayCapture.current && state.replayCapture.step === "name" ? replayPlayerName.value.trim() : "",
+    })]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer(),
   });
   const payload = await readJsonResponse(response, "Replay export");
   if (!response.ok) {
@@ -255,17 +270,27 @@ async function encodeReplayForExport(replay) {
   return payload;
 }
 
-async function exportCurrentReplay() {
-  const replay = state.replayCapture.current;
+async function exportReplay(replay, button = null) {
   if (!replay || state.replayCapture.exporting) return;
   setReplayBusy(true);
-  clearReplayError();
+  if (!button) clearReplayError();
   try {
     const payload = await encodeReplayForExport(replay);
-    downloadTextFile(payload.filename, `${payload.shareText}\n`);
-    closeCurrentReplayExport();
+    downloadReplayFile(payload.filename, payload.replayJson);
+    if (!button) closeCurrentReplayExport();
+    else {
+      button.removeAttribute("data-export-error");
+      button.title = `Export ${PRACTICE_ROOM_LABELS.get(replay.sceneName)} · ${formatTimer(Number(replay.totalTime) * 1000)}`;
+      button.querySelector("output").textContent = "Recording exported";
+    }
   } catch (error) {
-    showReplayError(error);
+    if (!button) showReplayError(error);
+    else {
+      const message = error instanceof Error ? error.message : String(error);
+      button.title = message;
+      button.setAttribute("data-export-error", "");
+      button.querySelector("output").textContent = message;
+    }
   } finally {
     setReplayBusy(false);
   }
@@ -376,7 +401,7 @@ async function submitReplaySave() {
   try {
     // Same encoding and validation path as a manually uploaded export file.
     const exported = await encodeReplayForExport(replay);
-    const response = await uploadReplayFile(new File([exported.shareText], exported.filename, { type: "text/plain" }), {
+    const response = await uploadReplayFile(new File([JSON.stringify(exported.replayJson)], exported.filename, { type: "application/json" }), {
       game_version: String(replay.gameVersion || ""), player_name: playerName, assisted: replay.assisted === true,
     });
     const payload = await readJsonResponse(response, "Replay save");
@@ -760,13 +785,13 @@ function renderTimer() {
       "current",
       state.timer.phase !== "finished" && index === Math.min(completed, TIMER_SEGMENTS.length - 1),
     );
-    const timeLabel = row.querySelector("time");
-    if (actual != null) {
-      timeLabel.textContent = formatTimer(actual);
-    } else {
-      const best = Number(timerStats.bestSegments[index]);
-      timeLabel.textContent = best > 0 ? formatTimer(best) : "\u2014";
-    }
+    const roomTimeLabel = row.querySelector(".split-room-time");
+    const totalTimeLabel = row.querySelector(".split-total-time");
+    const previous = index === 0 ? 0 : state.timer.completedSplits[index - 1];
+    roomTimeLabel.textContent = actual != null
+      ? formatTimer(actual - previous)
+      : "\u2014";
+    totalTimeLabel.textContent = actual != null ? formatTimer(actual) : "\u2014";
   });
 }
 
@@ -809,9 +834,15 @@ function completeTimerSegment() {
 
 function applyPracticeState(practiceState) {
   const noclipKey = document.querySelector("[data-noclip-hotkey]");
-  if (noclipKey) noclipKey.hidden = !practiceState.unifiedHotkeys;
+  if (noclipKey) noclipKey.hidden = !practiceState.unifiedHotkeys && !state.frame?.contentWindow?.__originalPracticeKeyBindings;
   const previousRoom = state.timer.currentRoom;
+  const pauseChanged = state.practice?.paused !== practiceState.paused;
   state.practice = practiceState;
+  if (pauseChanged) {
+    window.dispatchEvent(new CustomEvent("practice-pointer-mode", {
+      detail: { editable: Boolean(practiceState.paused) },
+    }));
+  }
   state.timer.currentRoom = practiceState.currentRoom;
   if (previousRoom !== practiceState.currentRoom) {
     state.replayGhost.elapsedMs = 0;
@@ -1041,11 +1072,22 @@ function handleRunnerMessage(event) {
     resetDebugButtonStates();
     state.markersAvailable = false;
     renderMarkerSlots();
+
   } else if (message.type === "practice-runner-progress") {
     setLoading(`Loading ${message.version}`, "Using this version's official assemblies and scenes", Number(message.progress) || 0);
   } else if (message.type === "practice-runner-ready") {
     setReady(message.version);
     focusRunner();
+  } else if (message.type === "practice-runner-pointer-mode") {
+    window.dispatchEvent(new CustomEvent("practice-pointer-mode", {
+      detail: { editable: Boolean(message.editable) },
+    }));
+  } else if (message.type === "practice-runner-save-error") {
+    const status = document.getElementById("practice-save-status");
+    status.hidden = false;
+    status.textContent = "Practice save: " + message.message;
+  } else if (message.type === "practice-runner-profile-saved" || message.type === "practice-runner-profile-loaded") {
+    document.getElementById("practice-save-status").hidden = true;
   } else if (message.type === "practice-runner-state") {
     applyPracticeState(message);
   } else if (message.type === "practice-runner-debug-state") {
@@ -1157,16 +1199,6 @@ for (const input of versionInputs) {
   });
 }
 
-function setPanelCollapsed(collapsed) {
-  debugPanel.classList.toggle("collapsed", collapsed);
-  panelToggle.setAttribute("aria-expanded", String(!collapsed));
-  panelToggle.title = collapsed ? "Expand debug panel" : "Collapse debug panel";
-}
-
-panelToggle.addEventListener("click", () => {
-  setPanelCollapsed(!debugPanel.classList.contains("collapsed"));
-});
-
 timerToggle.addEventListener("click", () => {
   focusRunner();
 });
@@ -1181,13 +1213,28 @@ timerReset.addEventListener("click", () => {
 });
 
 window.addEventListener("keydown", (event) => {
+  const frameWindow = state.frame?.contentWindow;
+  if (frameWindow?.__originalPracticeKeyBindings) {
+    dispatchPracticeKey(event, frameWindow);
+    return;
+  }
+  // Previously published builds retain their existing keyboard bridge until the new package loads.
   const target = event.target;
   if (target instanceof Element && (target.closest("input, textarea, select") || target.isContentEditable)) return;
-  const handleKey = state.frame?.contentWindow?.OriginalPracticeHandleKeyDown;
+  const handleKey = frameWindow?.OriginalPracticeHandleKeyDown;
   if (typeof handleKey === "function") { handleKey(event); return; }
-  if (event.code !== "F5" && event.code !== "F6") return;
-  event.preventDefault();
-  if (event.code === "F5") requestOfficialTimerReset();
+  if (event.code === "Escape" && state.frame && state.status === "running") {
+    event.preventDefault();
+    if (!event.repeat) {
+      focusRunner();
+      frameWindow.postMessage({ type: "practice-runner-escape", eventType: "keydown" }, window.location.origin);
+    }
+  }
+});
+
+window.addEventListener("message", (event) => {
+  if (event.origin !== window.location.origin || event.source !== state.frame?.contentWindow) return;
+  if (event.data?.type === "practice-keybindings") renderPracticeBindings(document, event.data.state);
 });
 
 document.addEventListener("visibilitychange", () => {
@@ -1324,6 +1371,13 @@ for (const button of debugButtons) {
   button.addEventListener("click", () => sendDebugCommand(button.dataset.debugMethod));
 }
 
+for (const [index, row] of timerRows.entries()) {
+  const button = row.querySelector("[data-replay-room-export]");
+  button.addEventListener("click", () => {
+    exportReplay(state.replayCapture.latestByRoom.get(TIMER_SEGMENTS[index].room), button);
+  });
+}
+
 // Delegated so the choices keep working even if Unity temporarily replaces focusable DOM around the overlay.
 document.addEventListener("click", (event) => {
   const target = event.target instanceof Element ? event.target.closest("#replay-export-prompt [data-replay-action]") : null;
@@ -1331,7 +1385,7 @@ document.addEventListener("click", (event) => {
   const action = target.dataset.replayAction;
   if (action === "save") beginReplaySave();
   else if (action === "login") startReplayLogin(target.dataset.provider); // must stay synchronous for window.open
-  else if (action === "download") exportCurrentReplay();
+  else if (action === "download") exportReplay(state.replayCapture.current);
   else if (action === "dismiss" || action === "close") closeCurrentReplayExport();
   else if (action === "back") {
     clearReplayError();
@@ -1347,13 +1401,10 @@ replaySaveForm.addEventListener("submit", (event) => {
 // Sent by the sign-in popup when it lands back on this site (see the top of this file).
 window.addEventListener("message", (event) => {
   if (event.origin !== window.location.origin || event.data?.type !== "pop-login-complete") return;
+  state.frame?.contentWindow.postMessage({ type: "practice-reload-profile" }, window.location.origin);
   window.dispatchEvent(new CustomEvent("practice-social-refresh"));
   checkReplayLogin();
 });
-
-if (window.matchMedia("(max-width: 720px)").matches) {
-  setPanelCollapsed(true);
-}
 
 window.addEventListener("message", handleRunnerMessage);
 window.addEventListener("beforeunload", () => {
@@ -1450,4 +1501,8 @@ window.requestAnimationFrame(timerFrame);
 
 initialize().catch((error) => {
   showError(error instanceof Error ? error.message : String(error));
+});
+
+window.addEventListener("practice-account-changed", () => {
+  state.frame?.contentWindow.postMessage({ type: "practice-reload-profile" }, window.location.origin);
 });

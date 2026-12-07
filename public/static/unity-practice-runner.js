@@ -1,3 +1,5 @@
+import { matchesPracticeBinding } from "./practice-keybindings.js";
+import { createPracticeProfileStore } from "./practice-profile.js";
 "use strict";
 
 const canvas = document.getElementById("unity-canvas");
@@ -28,6 +30,36 @@ function fitPracticeCanvas() {
 fitPracticeCanvas();
 new ResizeObserver(() => fitPracticeCanvas()).observe(container);
 
+let profileLoaded = false;
+let practiceControllerReady = false;
+let profileLoading = false;
+let profileRequested = false;
+const profileStore = createPracticeProfileStore(version, { onError: error => send("practice-runner-save-error", { message: error.message }) });
+window.OriginalPracticeReceiveProfile = async json => {
+  if (!profileLoaded) return;
+  try {
+    const profile = JSON.parse(json);
+    profile.slots = profile.slots.map(slot => slot?.scene ? slot : null);
+    await profileStore.save(profile);
+    send("practice-runner-profile-saved");
+  } catch (error) {
+    send("practice-runner-save-error", { message: error.message });
+  }
+};
+async function loadProfile() {
+  if (profileLoading) return;
+  profileLoading = true;
+  profileRequested = true;
+  profileLoaded = false;
+  window.__practiceProfileReady = false;
+  try {
+    const profile = await profileStore.load();
+    unityInstance.SendMessage("Original WebGL Practice Launcher", "ImportPracticeProfile", JSON.stringify(profile));
+  } catch (error) {
+    profileLoading = false;
+    send("practice-runner-save-error", { message: error.message });
+  }
+}
 let unityInstance = null;
 let loaderScript = null;
 let quitting = false;
@@ -72,6 +104,13 @@ let attemptAssisted = false;
 const originalConsoleLog = console.log.bind(console);
 console.log = (...values) => {
   const line = values.map((value) => String(value)).join(" ");
+  if (line.includes("ORIGINAL_PRACTICE_DEBUG_READY")) practiceControllerReady = true;
+  if (line.includes("ORIGINAL_PRACTICE_PROFILE_LOADED")) {
+    profileLoaded = true;
+    profileLoading = false;
+    window.__practiceProfileReady = true;
+    send("practice-runner-profile-loaded");
+  }
   const debugMatch = line.match(/ORIGINAL_PRACTICE_DEBUG_(NOCLIP|INFINITE_HEALTH|INFINITE_SOUL)\s+(enabled|disabled)/);
   if (debugMatch) {
     const methods = {
@@ -240,7 +279,7 @@ function readCompactPracticeState() {
     );
     return {
       currentRoom: officialState.scene || null,
-      unifiedHotkeys: typeof window.OriginalPracticeHandleKeyDown === "function",
+      unifiedHotkeys: Boolean(window.__originalPracticeKeyBindings) || typeof window.OriginalPracticeHandleKeyDown === "function",
       nextScene: officialState.nextScene || "",
       roomIndex: 0,
       roomCount: 4,
@@ -338,7 +377,7 @@ function startStateBridge() {
     try {
       const compactState = readCompactPracticeState();
       if (!compactState) return;
-      if (practiceVisible && compactState.currentRoom && !PRACTICE_SCENES.has(compactState.currentRoom) && !recoveryActive) {
+      if (practiceVisible && compactState.currentRoom && compactState.currentRoom !== "Room_Sly_Storeroom" && !PRACTICE_SCENES.has(compactState.currentRoom) && !recoveryActive) {
         recoveryActive = true;
         discardReplayRecording();
         send("practice-runner-recovery", { room: compactState.currentRoom });
@@ -354,6 +393,7 @@ function startStateBridge() {
           send("practice-runner-ready");
         }
       }
+      if (practiceVisible && practiceControllerReady && !profileRequested) loadProfile();
       if (closedReplayScene && closedReplayScene !== compactState.currentRoom) {
         closedReplayScene = null;
       }
@@ -384,13 +424,20 @@ function startStateBridge() {
 }
 
 function handleTimerHotkey(event) {
+  const bindings = window.__originalPracticeKeyBindings;
+  if (bindings) {
+    if (bindings.listening || bindings.actions.some(action => action.bindings.some(binding => matchesPracticeBinding(event, binding)))) {
+      // Native InControl executes the action; suppress only the browser's default (e.g. F5 reload).
+      event.preventDefault();
+    }
+    return;
+  }
   if (typeof window.OriginalPracticeHandleKeyDown === "function") return;
   if (event.code !== "F5" && event.code !== "F6") return;
   event.preventDefault();
-  if (event.code === "F5" && unityInstance) {
-    unityInstance.SendMessage("Original WebGL Practice Launcher", "ResetPracticeTimer");
-  }
+  if (!event.repeat && event.code === "F5" && unityInstance) unityInstance.SendMessage("Original WebGL Practice Launcher", "ResetPracticeTimer");
 }
+window.addEventListener("practice-keybindings", (event) => send("practice-keybindings", { state: event.detail }));
 
 async function readBuild() {
   const response = await fetch("/api/practice/builds", { cache: "no-store" });
@@ -450,6 +497,7 @@ async function quit() {
   }
   quitting = true;
   try {
+    await profileStore.flush();
     if (unityInstance) {
       await unityInstance.Quit();
       unityInstance = null;
@@ -483,10 +531,17 @@ function handleMessage(event) {
   }
   if (event.data?.type === "practice-runner-build" && event.data.version === version) {
     start(event.data.build).catch(reportStartError);
+
   } else if (event.data?.type === "practice-runner-quit") {
     quit();
+  } else if (event.data?.type === "practice-reload-profile") {
+    loadProfile();
+  } else if (event.data?.type === "practice-runner-escape") {
+    if (event.data.eventType !== "keydown" || !unityInstance) return;
+    canvas.focus();
+    unityInstance.SendMessage("_UIManager", "TogglePauseGame");
   } else if (event.data?.type === "practice-debug-command") {
-    if (!unityInstance) {
+    if (!unityInstance || !profileLoaded) {
       return;
     }
     const method = String(event.data.method || "");
@@ -515,6 +570,9 @@ function handleMessage(event) {
 
 window.addEventListener("message", handleMessage);
 window.addEventListener("keydown", handleTimerHotkey, { capture: true });
+document.addEventListener("pointerlockchange", () => {
+  send("practice-runner-pointer-mode", { editable: !document.pointerLockElement });
+});
 function reportStartError(error) {
   send("practice-runner-error", {
     message: error instanceof Error ? error.message : String(error),

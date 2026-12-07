@@ -1,4 +1,4 @@
-import { ChevronLeft, Play, RotateCcw, SkipForward, X } from "lucide-react";
+import { ChevronRight, Download, Play, RotateCcw, SkipForward, X } from "lucide-react";
 import Script from "next/script";
 
 import { LOGIN_PROVIDERS, ProviderIcon, type LoginProvider } from "@/components/provider-icon";
@@ -27,8 +27,12 @@ const debugActions = [
 export default function PracticePage() {
   return (
     <>
-      <link rel="stylesheet" href="/static/unity-practice.css?v=respawn-20261207" />
+      <link rel="stylesheet" href="/static/unity-practice.css?v=keybindings-20261207" />
       <link rel="stylesheet" href="/static/social/social.css" />
+      <aside id="extension-notice" className="extension-notice" role="status" aria-live="polite" hidden>
+        <p id="extension-notice-text" />
+        <button id="extension-notice-close" type="button" aria-label="Dismiss extension notice"><X size={18} aria-hidden="true" /></button>
+      </aside>
       <main className="practice-stage">
         <section id="game-host" className="game-host" aria-label="Path of Pain practice scene">
           <canvas id="replay-ghost-canvas" className="replay-ghost-canvas" aria-hidden="true" />
@@ -41,7 +45,12 @@ export default function PracticePage() {
               {timerSegments.map(([label, icon], index) => (
                 <li data-segment-index={index} key={label}>
                   <span><img className="split-icon" src={`/static/icons/livesplit/${icon}.png`} alt="" width={18} height={18} />{label}</span>
-                  <time>—</time>
+                  <time className="split-room-time" aria-label="Room time" title="Room time">—</time>
+                  <time className="split-total-time" aria-label="Total time" title="Total time">—</time>
+                  <button className="split-export" type="button" data-replay-room-export={index} disabled title={`No recording for Room ${index + 1} yet`} aria-label={`Export Room ${index + 1} recording`}>
+                    <Download size={13} aria-hidden="true" />
+                    <output className="sr-only" role="status" />
+                  </button>
                 </li>
               ))}
             </ol>
@@ -117,8 +126,9 @@ export default function PracticePage() {
         </section>
 
         <aside id="debug-panel" className="debug-panel" aria-label="Debug panel">
-          <button id="panel-toggle" className="panel-toggle" type="button" aria-expanded="true" title="Collapse debug panel">
-            <ChevronLeft size={17} aria-hidden="true" />
+          <div id="panel-resize" className="panel-resize" role="separator" tabIndex={0} aria-label="Debug panel" aria-orientation="vertical" aria-controls="debug-panel" aria-valuemin={240} aria-valuemax={560} aria-valuenow={276} title="Drag to resize · Double-click to reset" />
+          <button id="panel-toggle" className="panel-toggle" type="button" aria-expanded="true" aria-controls="debug-content" aria-label="Collapse debug panel" title="Collapse debug panel">
+            <ChevronRight size={17} aria-hidden="true" />
           </button>
           <div className="panel-scenery" aria-hidden="true">
             <img className="scenery-saw saw-a" src="/static/saw-blade.png" alt="" />
@@ -128,7 +138,7 @@ export default function PracticePage() {
             <img className="scenery-thorn thorn-c" src="/static/thorn-mid-back-02.png" alt="" />
             <img className="scenery-thorn thorn-d" src="/static/thorn-mid-back-02.png" alt="" />
           </div>
-          <div className="debug-content">
+          <div id="debug-content" className="debug-content">
             <header className="practice-header">
               <img className="panel-knight" src="/static/hk-kingsbrand.png" alt="" />
             </header>
@@ -145,24 +155,25 @@ export default function PracticePage() {
 
             <h2 className="panel-label">Debug</h2>
             <fieldset className="debug-actions" aria-label="Debug actions">
-              {debugActions.map(([method, label, key]) => (
-                <button type="button" data-debug-method={method} aria-pressed={method.startsWith("Toggle") ? "false" : undefined} key={method}><span className="debug-label">{label}</span><kbd data-noclip-hotkey={method === "ToggleNoclip" ? "true" : undefined} hidden={method === "ToggleNoclip"}>{key}</kbd></button>
+              {debugActions.map(([method, label, key], index) => (
+                <button type="button" data-debug-method={method} aria-pressed={method.startsWith("Toggle") ? "false" : undefined} key={method}><span className="debug-label">{label}</span><kbd data-practice-command={12 + index} data-noclip-hotkey={method === "ToggleNoclip" ? "true" : undefined} hidden={method === "ToggleNoclip"}>{key}</kbd></button>
               ))}
             </fieldset>
 
-            <h2 className="panel-label marker-heading">Markers <kbd>1–9</kbd></h2>
+            <h2 className="panel-label marker-heading">Markers</h2>
             <div id="marker-slots" className="marker-slots" aria-label="Return point slots">
               {Array.from({ length: 9 }, (_, index) => (
                 <button key={index} type="button" data-marker-slot={index + 1} aria-pressed={index === 0} disabled>
-                  <kbd>{index + 1}</kbd><span className="marker-location">Empty</span>
+                  <kbd data-practice-command={index + 1}>{index + 1}</kbd><span className="marker-location">Empty</span>
                 </button>
               ))}
             </div>
             <div className="marker-actions">
-              <button type="button" data-debug-method="CreateSelectedPracticeReturnPoint" data-marker-control disabled>Mark <kbd>+ / F7</kbd></button>
-              <button type="button" data-debug-method="ReturnToSelectedPracticeReturnPoint" data-marker-control disabled>Return <kbd>{String.fromCharCode(96)}</kbd></button>
+              <button type="button" data-debug-method="CreateSelectedPracticeReturnPoint" data-marker-control disabled>Mark <kbd data-practice-command="10">+ / F7</kbd></button>
+              <button type="button" data-debug-method="ReturnToSelectedPracticeReturnPoint" data-marker-control disabled>Return <kbd data-practice-command="11">{String.fromCharCode(96)}</kbd></button>
             </div>
-            <div className="pause-hotkey">Pause <kbd>Esc</kbd></div>
+            <p id="practice-save-status" role="status" hidden />
+            <div className="pause-hotkey">Pause <kbd data-practice-command="19">Esc</kbd></div>
 
             <div id="social-replay-root" aria-label="Replay community"><SocialReplayPanel /></div>
             <div hidden aria-hidden="true">
@@ -174,7 +185,10 @@ export default function PracticePage() {
           </div>
         </aside>
       </main>
-      <Script type="module" src="/static/unity-practice.js?v=replay-validation-20261207" strategy="afterInteractive" />
+      <Script src="/static/panel-layout.js?v=panel-layout-20261207" strategy="afterInteractive" />
+      <Script src="/static/timer-layout.js?v=timer-layout-20261207" strategy="afterInteractive" />
+      <Script type="module" src="/static/extension-notice.js?v=20261207" strategy="afterInteractive" />
+      <Script type="module" src="/static/unity-practice.js?v=keybindings-20261207&savestate=1" strategy="afterInteractive" />
     </>
   );
 }

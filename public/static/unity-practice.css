@@ -50,7 +50,8 @@ body {
 
 .practice-stage {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 276px;
+  --panel-width: 276px;
+  grid-template-columns: minmax(0, 1fr) var(--panel-width);
   transition: grid-template-columns 180ms ease;
 }
 
@@ -123,7 +124,7 @@ body {
 
 .timer-splits li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(48px, auto) minmax(48px, auto) 20px;
   align-items: center;
   min-height: 23px;
   gap: 8px;
@@ -143,6 +144,12 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.split-export { display: grid; place-items: center; width: 20px; height: 21px; padding: 0; border: 0; border-radius: 2px; background: transparent; color: #ccc; cursor: pointer; }
+.split-export:not(:disabled):hover { color: #fff; background: #454545; }
+.split-export:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.split-export:disabled { opacity: .25; cursor: default; }
+.split-export[data-export-error] { color: #ff8474; }
 
 .split-icon {
   display: block;
@@ -395,7 +402,8 @@ body {
 .debug-panel {
   position: relative;
   z-index: 3;
-  width: 276px;
+  width: 100%;
+  min-width: 0;
   height: 100vh;
   overflow: hidden;
   /* Hollow Knight menu palette: black, off-white, and one infection-orange accent. */
@@ -407,16 +415,56 @@ body {
   transition: width 180ms ease;
 }
 
-.debug-panel.collapsed {
-  width: 42px;
+.practice-stage.is-panel-resizing,
+.practice-stage.is-panel-resizing .debug-panel {
+  transition: none;
 }
+
+/* Keep dragging over the game iframe in the same pointer interaction. */
+.practice-stage.is-panel-resizing::after {
+  content: "";
+  position: fixed;
+  z-index: 20;
+  inset: 0;
+  cursor: ew-resize;
+}
+
+.practice-stage.is-panel-resizing { user-select: none; }
+
+.panel-resize {
+  position: absolute;
+  z-index: 4;
+  inset: 0 auto 0 0;
+  width: 10px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.panel-resize::before,
+.panel-resize::after {
+  content: "";
+  position: absolute;
+  background: var(--panel-muted);
+  transition: background 120ms ease, opacity 120ms ease;
+}
+
+.panel-resize::before { inset: 0 auto 0 0; width: 2px; opacity: 0; }
+.panel-resize::after { top: calc(50% - 18px); left: 3px; width: 3px; height: 36px; border-radius: 2px; }
+.panel-resize:hover::before,
+.panel-resize:focus-visible::before,
+.is-panel-resizing .panel-resize::before { opacity: 1; }
+.panel-resize:hover::after,
+.panel-resize:focus-visible::after,
+.is-panel-resizing .panel-resize::after { background: var(--panel-text); }
+.panel-resize:focus-visible { outline: none; }
+.collapsed .panel-resize { display: none; }
 
 /* White Palace thorns and saws settled along the bottom of the panel. */
 .panel-scenery {
   position: absolute;
   bottom: min(0px, calc(100vh - 860px)); /* sink below the controls on short windows */
   left: 0;
-  width: 275px;
+  width: 100%;
   height: 380px;
   overflow: hidden;
   filter: brightness(0.82) saturate(0.85);
@@ -451,9 +499,10 @@ body {
   width: 28px;
   height: 28px;
   padding: 0;
-  border: 0;
-  background: none;
-  color: var(--panel-muted);
+  border: 1px solid rgb(255 255 255 / 16%);
+  border-radius: 4px;
+  background: rgb(255 255 255 / 4%);
+  color: var(--panel-text);
   cursor: pointer;
   transition: color 120ms ease, filter 120ms ease;
 }
@@ -478,7 +527,7 @@ body {
 .debug-content {
   position: relative;
   z-index: 1;
-  width: 275px; /* panel width minus its 1px left border */
+  width: 100%;
   height: 100%;
   overflow-y: auto;
   padding: 12px 16px 24px;
@@ -490,6 +539,7 @@ body {
 }
 
 .collapsed .debug-content {
+  visibility: hidden;
   pointer-events: none;
   opacity: 0;
 }
@@ -937,7 +987,7 @@ fieldset {
     z-index: 6;
     top: 0;
     right: 0;
-    width: min(276px, calc(100vw - 42px));
+    width: min(var(--panel-width), calc(100vw - 42px));
     transform: translateX(0);
     transition: transform 180ms ease;
   }
@@ -1404,3 +1454,75 @@ fieldset {
 .marker-actions button:focus-visible { outline: 2px solid #e3d0ad; outline-offset: 3px; }
 .marker-slots button:disabled, .marker-actions button:disabled { opacity: .4; cursor: default; }
 .pause-hotkey { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 8px; padding: 0 7px; color: #a4aab3; font: 14px/1.2 var(--hk-text); }
+
+/* Timer appearance: content scales together; background alpha never fades text. */
+.live-timer[data-timer-layout="ready"] { overflow: visible; background: rgb(18 18 18 / calc(0.94 * var(--timer-background, 1))); }
+.timer-layout-content { width: 250px; transform: scale(var(--timer-scale, 1)); transform-origin: top left; display: flow-root; }
+.live-timer[data-timer-layout] .live-timer-header { position: relative; background: linear-gradient(90deg, rgb(23 23 23 / var(--timer-background, 1)), rgb(42 42 42 / var(--timer-background, 1)) 58%, rgb(27 27 27 / var(--timer-background, 1))); }
+.live-timer[data-timer-layout] .timer-splits li { background: linear-gradient(90deg, rgb(41 41 41 / var(--timer-background, 1)), rgb(30 30 30 / var(--timer-background, 1))); border-bottom-color: rgb(0 0 0 / calc(0.22 * var(--timer-background, 1))); }
+.live-timer[data-timer-layout] .timer-splits li.current { background: linear-gradient(90deg, rgb(51 51 51 / var(--timer-background, 1)), rgb(32 32 32 / var(--timer-background, 1))); }
+.live-timer[data-timer-layout] .timer-replay { border-top-color: rgb(255 255 255 / calc(0.09 * var(--timer-background, 1))); }
+.live-timer[data-timer-editable="true"] .live-timer-header { cursor: move; touch-action: none; user-select: none; }
+.live-timer[data-timer-gesture] { user-select: none; outline: 1px solid #91989f; outline-offset: -1px; }
+.timer-layout-toggle { position: absolute; left: 5px; top: 4px; width: 20px; height: 22px; padding: 0; border: 0; background: transparent; color: #bdbdbd; font: 16px/1 "Segoe UI Symbol", sans-serif; cursor: pointer; }
+.timer-layout-settings { position: absolute; z-index: 2; top: min(32px, 15%); left: 0; width: 100%; max-height: calc(100% - min(32px, 15%)); overflow: auto; display: grid; grid-template-columns: auto minmax(0, 1fr) 34px; align-items: center; gap: 7px; padding: 9px; border: 1px solid #626262; background: #171717; color: #eee; font: 11px/1.3 "Segoe UI", "Microsoft YaHei", sans-serif; box-shadow: 0 4px 14px rgb(0 0 0 / 35%); }
+.timer-layout-settings[hidden], .timer-layout-toggle[hidden], .timer-layout-resize[hidden] { display: none; }
+.timer-layout-positions { display: grid; grid-template-columns: repeat(4, 1fr); grid-column: 1 / -1; gap: 4px; }
+.timer-layout-positions button { min-width: 0; height: 25px; padding: 0; border: 1px solid #555; border-radius: 2px; background: #242424; color: #ddd; font: 16px/1 "Segoe UI Symbol", sans-serif; cursor: pointer; }
+.timer-layout-positions button[aria-pressed="true"] { border-color: #ddd; background: #414141; color: #fff; }
+.timer-layout-settings input { width: 100%; min-width: 0; margin: 0; accent-color: #ddd; }
+.timer-layout-settings output { text-align: right; font-variant-numeric: tabular-nums; }
+.timer-layout-toggle:hover, .timer-layout-positions button:hover { color: #fff; background: #383838; }
+.live-timer :is(.timer-layout-toggle, .timer-layout-settings button, .timer-layout-settings input, .timer-layout-resize):focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.timer-layout-resize { position: absolute; z-index: 3; display: block; touch-action: none; }
+.timer-layout-resize[data-timer-resize="n"], .timer-layout-resize[data-timer-resize="s"] { left: 12px; right: 12px; height: 5px; cursor: ns-resize; }
+.timer-layout-resize[data-timer-resize="e"], .timer-layout-resize[data-timer-resize="w"] { top: 12px; bottom: 12px; width: 5px; cursor: ew-resize; }
+.timer-layout-resize[data-timer-resize="n"] { top: 0; }
+.timer-layout-resize[data-timer-resize="s"] { bottom: 0; }
+.timer-layout-resize[data-timer-resize="e"] { right: 0; }
+.timer-layout-resize[data-timer-resize="w"] { left: 0; }
+.timer-layout-resize:is([data-timer-resize="nw"], [data-timer-resize="ne"], [data-timer-resize="sw"], [data-timer-resize="se"]) { width: 11px; height: 11px; border-color: #8c8c8c; border-style: solid; }
+.timer-layout-resize[data-timer-resize="nw"] { top: 0; left: 0; border-width: 1px 0 0 1px; cursor: nwse-resize; }
+.timer-layout-resize[data-timer-resize="ne"] { top: 0; right: 0; border-width: 1px 1px 0 0; cursor: nesw-resize; }
+.timer-layout-resize[data-timer-resize="sw"] { bottom: 0; left: 0; border-width: 0 0 1px 1px; cursor: nesw-resize; }
+.timer-layout-resize[data-timer-resize="se"] { bottom: 0; right: 0; border-width: 0 1px 1px 0; cursor: nwse-resize; }
+@media (pointer: coarse) {
+  .timer-layout-resize[data-timer-resize] { min-width: 12px; min-height: 12px; }
+}
+
+.extension-notice {
+  position: fixed;
+  z-index: 10000;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  width: min(560px, calc(100vw - 32px));
+  padding: 14px 16px;
+  border: 1px solid #8b8065;
+  border-radius: 4px;
+  background: #17191e;
+  color: #eee7d7;
+  box-shadow: 0 6px 24px #0008;
+  font: 14px/1.5 "Segoe UI", "Microsoft YaHei", sans-serif;
+}
+
+.extension-notice[hidden] { display: none; }
+.extension-notice p { margin: 0; flex: 1; }
+.extension-notice button {
+  display: grid;
+  place-items: center;
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.extension-notice button:hover { background: #ffffff18; }
+.extension-notice button:focus-visible { outline: 2px solid #eee7d7; outline-offset: 2px; }

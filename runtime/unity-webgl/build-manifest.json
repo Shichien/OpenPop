@@ -2,28 +2,28 @@
   "schemaVersion": 1,
   "versions": {
     "1.5.78.11833": {
-      "directory": "practice-1.5.78.11833-respawn-20261207-v1",
+      "directory": "practice-1.5.78.11833-keybindings-20261207-v3",
       "compression": "brotli",
       "replayCaptureAvailable": true,
       "r2Enabled": true,
       "files": {
-        "dataUrl": "original-practice-1.5.78.11833-lifecycle-20261126-v7.data.br",
-        "frameworkUrl": "original-practice-1.5.78.11833-lifecycle-20261126-v7.framework.js.br",
-        "codeUrl": "original-practice-1.5.78.11833-lifecycle-20261126-v7.wasm.br"
+        "dataUrl": "original-practice-1.5.78.11833-keybindings-20261207-v3.data.br",
+        "frameworkUrl": "original-practice-1.5.78.11833-keybindings-20261207-v3.framework.js.br",
+        "codeUrl": "original-practice-1.5.78.11833-keybindings-20261207-v3.wasm.br"
       },
-      "loader": "original-practice-1.5.78.11833-lifecycle-20261126-v7.loader.js"
+      "loader": "original-practice-1.5.78.11833-keybindings-20261207-v3.loader.js"
     },
     "1.5.12620": {
-      "directory": "practice-1.5.12620-respawn-20261207-v1",
+      "directory": "practice-1.5.12620-keybindings-20261207-v3",
       "compression": "brotli",
       "replayCaptureAvailable": true,
       "r2Enabled": true,
       "files": {
-        "dataUrl": "original-practice-1.5.12620-lifecycle-20261126-v7.data.br",
-        "frameworkUrl": "original-practice-1.5.12620-lifecycle-20261126-v7.framework.js.br",
-        "codeUrl": "original-practice-1.5.12620-lifecycle-20261126-v7.wasm.br"
+        "dataUrl": "original-practice-1.5.12620-keybindings-20261207-v3.data.br",
+        "frameworkUrl": "original-practice-1.5.12620-keybindings-20261207-v3.framework.js.br",
+        "codeUrl": "original-practice-1.5.12620-keybindings-20261207-v3.wasm.br"
       },
-      "loader": "original-practice-1.5.12620-lifecycle-20261126-v7.loader.js"
+      "loader": "original-practice-1.5.12620-keybindings-20261207-v3.loader.js"
     }
   }
 }

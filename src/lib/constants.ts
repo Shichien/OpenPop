@@ -1,6 +1,6 @@
 export const UNITY_VERSIONS = [
-  { id: "1.5.78.11833", directory: "practice-1.5.78.11833-respawn-20261207-v1" },
-  { id: "1.5.12620", directory: "practice-1.5.12620-respawn-20261207-v1" },
+  { id: "1.5.78.11833", directory: "practice-1.5.78.11833-keybindings-20261207-v3" },
+  { id: "1.5.12620", directory: "practice-1.5.12620-keybindings-20261207-v3" },
 ] as const;
 
 export const DEFAULT_UNITY_VERSION = "1.5.78.11833";
