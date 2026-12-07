@@ -1,4 +1,4 @@
-import { gzipSync } from "node:zlib";
+import { gzipSync, inflateRawSync } from "node:zlib";
 import { NextRequest } from "next/server";
 import { describe, expect, it } from "vitest";
 
@@ -30,9 +30,16 @@ describe("practice replay export", () => {
     const payload = await response.json();
 
     expect(response.status).toBe(200);
-    expect(payload.filename).toBe("PathOfPain-White_Palace_18-1.5.12620.rtmc.txt");
+    expect(payload.filename).toBe("Room1-0.100s.json");
     expect(payload.frameCount).toBe(2);
-    const [room] = parseUpload(payload.filename, Buffer.from(payload.shareText));
+    expect(payload.replayJson.entries).toHaveLength(1);
+    const entry = payload.replayJson.entries[0];
+    expect(entry).toMatchObject({
+      sceneName: "White_Palace_18", entryFromScene: "White_Palace_06",
+      exitToScene: "White_Palace_17", totalTime: 0.1,
+    });
+    expect(inflateRawSync(Buffer.from(entry.data, "base64")).subarray(0, 4).toString()).toBe("RTM3");
+    const [room] = parseUpload(payload.filename, Buffer.from(JSON.stringify(payload.replayJson)));
     expect(room.key).toEqual({
       sceneName: "White_Palace_18",
       entryFromScene: "White_Palace_06",
@@ -63,7 +70,7 @@ describe("practice replay export", () => {
     const response = await POST(request({
       format: "original-practice-replay-v1", gameVersion: "1.5.12620",
       sceneName: "White_Palace_20", entryFromScene: "White_Palace_19", exitToScene: "White_Palace_06",
-      totalTime: 12.345,
+      totalTime: 12.345, playerName: "Alex",
       frames: [
         { elapsed: 0, x: 281, y: 122, facingRight: true },
         { elapsed: 12.333333333333334, x: 282, y: 122, facingRight: true },
@@ -72,7 +79,8 @@ describe("practice replay export", () => {
     const payload = await response.json();
     expect(response.status).toBe(200);
     expect(payload.totalTime).toBe(12.345);
-    const [room] = parseUpload(payload.filename, Buffer.from(payload.shareText));
+    expect(payload.filename).toBe("Alex-Room4-12.345s.json");
+    const [room] = parseUpload(payload.filename, Buffer.from(JSON.stringify(payload.replayJson)));
     expect(room.totalTime).toBeCloseTo(12.345, 4);
   });
 

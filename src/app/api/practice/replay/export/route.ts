@@ -2,8 +2,8 @@ import { gunzipSync } from "node:zlib";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 
-import { PRACTICE_ROUTES } from "@/lib/constants";
-import { buildActionSequence, classifyAction, encodeCollection, ReplayParseError, type RecordedRoom } from "@/lib/replay";
+import { PRACTICE_ROOMS, PRACTICE_ROUTES } from "@/lib/constants";
+import { buildActionSequence, classifyAction, encodeReplayModJson, ReplayParseError, type RecordedRoom } from "@/lib/replay";
 import { errorJson, noStoreJson } from "@/lib/responses";
 
 export const runtime = "nodejs";
@@ -21,6 +21,7 @@ const frameSchema = z.object({
 const exportSchema = z.object({
   format: z.literal("original-practice-replay-v1"),
   gameVersion: z.string().min(1).max(32),
+  playerName: z.string().max(24).default(""),
   sceneName: z.string(),
   entryFromScene: z.string(),
   exitToScene: z.string(),
@@ -75,16 +76,18 @@ export async function POST(request: NextRequest) {
     frameStates,
     actionSequence: buildActionSequence(frameStates),
   };
-  let shareText: string;
+  let replayJson: ReturnType<typeof encodeReplayModJson>;
   try {
-    shareText = encodeCollection([room]);
+    replayJson = encodeReplayModJson([room]);
   } catch (error) {
     if (error instanceof ReplayParseError) return errorJson(error.message, 400);
     throw error;
   }
+  const playerName = payload.playerName.replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-").trim().replace(/[. ]+$/g, "");
+  const roomName = `Room${PRACTICE_ROOMS.indexOf(payload.sceneName) + 1}`;
   return noStoreJson({
-    filename: `PathOfPain-${payload.sceneName}-${payload.gameVersion}.rtmc.txt`,
-    shareText,
+    filename: `${playerName ? `${playerName}-` : ""}${roomName}-${room.totalTime.toFixed(3)}s.json`,
+    replayJson,
     sceneName: payload.sceneName,
     totalTime: room.totalTime,
     frameCount: room.frames.length,

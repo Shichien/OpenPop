@@ -329,6 +329,16 @@ function encodeRoom(room: RecordedRoom): Buffer {
   return writer.finish();
 }
 
+export function encodeReplayModJson(rooms: RecordedRoom[]) {
+  return {
+    entries: rooms.map((room) => ({
+      ...room.key,
+      totalTime: room.totalTime,
+      data: deflateRawSync(encodeRoom(room), { level: 9 }).toString("base64"),
+    })),
+  };
+}
+
 export function encodeCollection(rooms: RecordedRoom[]): string {
   const writer = new BufferWriter();
   writer.write(MAGIC_COLLECTION);
