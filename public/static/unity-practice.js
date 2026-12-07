@@ -21,6 +21,9 @@ const progressFill = document.getElementById("progress-fill");
 const errorScreen = document.getElementById("error-screen");
 const errorMessage = document.getElementById("error-message");
 const versionInputs = Array.from(document.querySelectorAll('input[name="game-version"]'));
+const resolutionInputs = Array.from(document.querySelectorAll('input[name="render-resolution"]'));
+let renderHeight = 720;
+const resolutionStatus = document.getElementById("resolution-status");
 const debugButtons = Array.from(document.querySelectorAll("[data-debug-method]"));
 const statefulDebugMethods = new Set([
   "ToggleNoclip",
@@ -1067,12 +1070,14 @@ function handleRunnerMessage(event) {
       type: "practice-runner-build",
       version: message.version,
       build: state.builds.get(message.version),
+      renderHeight,
     }, window.location.origin);
     state.frame.dataset.mounted = "true";
     resetDebugButtonStates();
     state.markersAvailable = false;
     renderMarkerSlots();
-
+  } else if (message.type === "practice-runner-resolution") {
+    resolutionStatus.textContent = `${message.width} × ${message.height}`;
   } else if (message.type === "practice-runner-progress") {
     setLoading(`Loading ${message.version}`, "Using this version's official assemblies and scenes", Number(message.progress) || 0);
   } else if (message.type === "practice-runner-ready") {
@@ -1189,6 +1194,16 @@ async function initialize() {
     initialInput.checked = true;
   }
   await switchVersion(initialVersion);
+}
+
+for (const input of resolutionInputs) {
+  input.addEventListener("change", () => {
+    if (!input.checked) return;
+    renderHeight = Number(input.value);
+    if (state.frame?.dataset.mounted === "true") {
+      state.frame.contentWindow.postMessage({ type: "practice-runner-resolution", height: renderHeight }, window.location.origin);
+    }
+  });
 }
 
 for (const input of versionInputs) {

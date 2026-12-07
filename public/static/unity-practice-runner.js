@@ -8,6 +8,17 @@ const warningBanner = document.getElementById("unity-warning");
 const version = new URLSearchParams(window.location.search).get("version");
 const PRACTICE_ASPECT_WIDTH = 16;
 const PRACTICE_ASPECT_HEIGHT = 9;
+const RENDER_HEIGHTS = new Set([720, 1080, 1440, 2160]);
+let renderHeight = 720;
+
+function setRenderResolution(height) {
+  if (!RENDER_HEIGHTS.has(height)) return;
+  renderHeight = height;
+  const width = height * PRACTICE_ASPECT_WIDTH / PRACTICE_ASPECT_HEIGHT;
+  if (canvas.width !== width) canvas.width = width;
+  if (canvas.height !== height) canvas.height = height;
+  send("practice-runner-resolution", { width, height });
+}
 
 function fitPracticeCanvas() {
   const bounds = container.getBoundingClientRect();
@@ -482,9 +493,11 @@ async function start(build) {
     productName: build.productName,
     productVersion: build.productVersion,
     showBanner,
+    matchWebGLToCanvasSize: false,
     devicePixelRatio: 1,
   };
   fitPracticeCanvas();
+  setRenderResolution(renderHeight);
   unityInstance = await window.createUnityInstance(canvas, config, (progress) => {
     send("practice-runner-progress", { progress });
   });
@@ -530,8 +543,10 @@ function handleMessage(event) {
     return;
   }
   if (event.data?.type === "practice-runner-build" && event.data.version === version) {
+    setRenderResolution(event.data.renderHeight ?? 720);
     start(event.data.build).catch(reportStartError);
-
+  } else if (event.data?.type === "practice-runner-resolution") {
+    setRenderResolution(event.data.height);
   } else if (event.data?.type === "practice-runner-quit") {
     quit();
   } else if (event.data?.type === "practice-reload-profile") {

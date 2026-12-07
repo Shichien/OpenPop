@@ -27,7 +27,7 @@ const debugActions = [
 export default function PracticePage() {
   return (
     <>
-      <link rel="stylesheet" href="/static/unity-practice.css?v=keybindings-20261207" />
+      <link rel="stylesheet" href="/static/unity-practice.css?v=resolution-20261207" />
       <link rel="stylesheet" href="/static/social/social.css" />
       <aside id="extension-notice" className="extension-notice" role="status" aria-live="polite" hidden>
         <p id="extension-notice-text" />
@@ -153,6 +153,17 @@ export default function PracticePage() {
               ))}
             </fieldset>
 
+            <h2 className="panel-label">Resolution</h2>
+            <fieldset className="version-picker resolution-picker" aria-label="Render resolution">
+              {[720, 1080, 1440, 2160].map((height) => (
+                <label className="version-option" key={height}>
+                  <input type="radio" name="render-resolution" value={height} defaultChecked={height === 720} />
+                  <span><strong>{height === 2160 ? "4K" : `${height}p`}</strong></span>
+                </label>
+              ))}
+            </fieldset>
+            <output id="resolution-status" className="resolution-status" aria-live="polite">1280 × 720</output>
+
             <h2 className="panel-label">Debug</h2>
             <fieldset className="debug-actions" aria-label="Debug actions">
               {debugActions.map(([method, label, key], index) => (
@@ -188,7 +199,7 @@ export default function PracticePage() {
       <Script src="/static/panel-layout.js?v=panel-layout-20261207" strategy="afterInteractive" />
       <Script src="/static/timer-layout.js?v=timer-layout-20261207" strategy="afterInteractive" />
       <Script type="module" src="/static/extension-notice.js?v=20261207" strategy="afterInteractive" />
-      <Script type="module" src="/static/unity-practice.js?v=keybindings-20261207&savestate=1" strategy="afterInteractive" />
+      <Script type="module" src="/static/unity-practice.js?v=resolution-20261207&savestate=1" strategy="afterInteractive" />
     </>
   );
 }

@@ -11,7 +11,7 @@ export default function PracticeRunnerPage() {
         <canvas id="unity-canvas" tabIndex={-1} aria-label="Hollow Knight" />
         <div id="unity-warning" aria-live="polite" />
       </div>
-      <Script type="module" src="/static/unity-practice-runner.js?v=keybindings-20261207&savestate=1" strategy="afterInteractive" />
+      <Script type="module" src="/static/unity-practice-runner.js?v=resolution-20261207&savestate=1" strategy="afterInteractive" />
     </>
   );
 }

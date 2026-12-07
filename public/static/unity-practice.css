@@ -1526,3 +1526,11 @@ fieldset {
 }
 .extension-notice button:hover { background: #ffffff18; }
 .extension-notice button:focus-visible { outline: 2px solid #eee7d7; outline-offset: 2px; }
+
+.resolution-status {
+  display: block;
+  margin-top: 4px;
+  color: var(--panel-muted);
+  font: 12px/1.4 var(--hk-text);
+  text-align: center;
+}
