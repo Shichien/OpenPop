@@ -9,7 +9,7 @@ try {
     await initializeDatabase(database);
     console.log("数据库结构已准备好。");
   } else {
-    const tables = ["users", "oauth_identities", "replay_uploads", "replay_room_runs", "room_runs"];
+    const tables = ["users", "oauth_identities", "replay_uploads", "replay_room_runs", "room_runs", "practice_profiles"];
     for (const table of tables) {
       const { rows } = await database.execute(`SELECT count(*) AS count FROM ${table}`);
       console.log(`${table}: ${rows[0].count}`);

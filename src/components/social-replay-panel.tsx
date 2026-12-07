@@ -263,6 +263,7 @@ export default function SocialReplayPanel() {
     try {
       await fetchJson<{ ok: boolean }>("/auth/logout", { method: "POST", credentials: "same-origin" });
       setUser(null);
+      window.dispatchEvent(new CustomEvent("practice-account-changed"));
       setPanelStatus("");
     } catch (error) {
       setPanelStatus(error instanceof Error ? error.message : "Log out failed");

@@ -31,6 +31,13 @@ export async function initializeDatabase(database: Client): Promise<void> {
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       disabled_at TEXT
     );
+    CREATE TABLE IF NOT EXISTS practice_profiles (
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      game_version TEXT NOT NULL,
+      profile_json TEXT NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (user_id, game_version)
+    );
     CREATE TABLE IF NOT EXISTS oauth_identities (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

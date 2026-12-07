@@ -8,7 +8,7 @@ if (!existsSync(sourcePath)) throw new Error("待迁移的 SQLite 快照不存�
 if (!process.env.TURSO_DATABASE_URL || !process.env.TURSO_AUTH_TOKEN) {
   throw new Error("请先配置 Turso 地址和读写令牌。");
 }
-const tables = ["users", "oauth_identities", "replay_uploads", "replay_room_runs", "room_runs"];
+const tables = ["users", "oauth_identities", "replay_uploads", "replay_room_runs", "room_runs", "practice_profiles"];
 const source = connectDatabase(sourcePath);
 const target = connectDatabase();
 try {
